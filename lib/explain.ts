@@ -1,5 +1,5 @@
 import { askJson } from "./ai.ts";
-import { added, asksAdvice, asksMeaning, asksWhy, explains, givesReason, moverIn, once, proven, vet, type Case, type Draft } from "./check.ts";
+import { added, asksAdvice, asksMeaning, asksWhy, explains, givesReason, moverIn, once, proven, reasonParts, vet, type Case, type Draft } from "./check.ts";
 import { FILINGS_PAGE, filingsFor, policyDates, todaysFilings, upcoming } from "./filings.ts";
 import { average, bigDays, moveOver, moveRows, rsi, scopeOf } from "./moves.ts";
 import { about, news, newsFrom, newsOn, newsQuery, type News } from "./news.ts";
@@ -96,7 +96,7 @@ export async function why(symbol: string): Promise<Why> {
   const isAbout = about(info);
   const [own, wide, filed, data] = await Promise.all([
     orNull(news(newsQuery(info), { days: 30, limit: 14, keep: isAbout })),
-    f.scope === "flat" ? [] : orNull(newsFrom([...(sec ? [`"${sec.name}" stocks (after OR amid OR as)`] : []), "Nifty Sensex (after OR amid OR as)"], { days: 2, limit: 7, keep: (n) => /nifty|sensex|market|sector|stocks/i.test(n.title) })),
+    f.scope === "flat" ? [] : orNull(newsFrom([...(sec ? [`"${sec.name}" stocks (after OR amid OR as)`, `"${sec.words[0]}" India (amid OR on OR after)`] : []), "Nifty Sensex (after OR amid OR as)"], { days: 2, limit: 7, keep: (n) => /nifty|sensex|market|sector|stocks/i.test(n.title) })),
     filingsFor(symbol), backdrop(),
   ]);
   // For the year, look up the biggest days that pushed the price the way it ended up.
@@ -138,8 +138,12 @@ Reply with JSON only: {"reasons":[{"period":"day|week|month|year","text":"...","
   const opened = tradingStart(priceTime);
   // A report about the whole market or sector can explain this stock only if the stock moved with it.
   const own_ = (e: Evidence) => isAbout({ ...e, title: moverIn(e.title) });
-  const wideFits = (e: Evidence) => { const named = sectorsIn(e.title); return /\b(nifty|sensex|markets?|indian shares)\b/i.test(e.title) && f.scope !== "sector" || (!!info.sector && named.includes(info.sector)); };
-  const test = (p: Period): Case => ({ names, moved: moved[p], opened: p === "day" ? opened : undefined, fits: (e) => own_(e) || (p === "day" && e.id[0] === "M" && f.scope !== "stock" && f.scope !== "flat" && wideFits(e)) });
+  const wideFits = (e: Evidence) => reasonParts(e.title).some((part) => {
+    const named = sectorsIn(part);
+    // "Drought worries sink PSU banks | IT stocks bleed" explains banks, not IT.
+    return named.length ? named.includes(info.sector ?? "") : /\b(nifty|sensex|markets?|indian shares)\b/i.test(part) && (f.scope !== "sector" || sectorsIn(e.title).includes(info.sector ?? ""));
+  });
+  const test = (p: Period): Case => ({ names, moved: moved[p], opened: p === "day" ? opened : undefined, fits: (e) => (own_(e) && (p !== "year" || e.id[0] === "Y")) || (p === "day" && e.id[0] === "M" && f.scope !== "stock" && f.scope !== "flat" && wideFits(e)) });
   const mark = (r: Reason): Reason => ({ ...r, label: r.sources.some(own_) ? "REPORTED" : "LIKELY" });
   const written = (answer ? vet(answer.value.reasons, evidence, given, { windows, moved }) : []).flatMap((r) => { const k = proven(r, test(r.period!)); return k ? [mark(k)] : []; });
   // Where the AI gave nothing, a headline that states a reason still stands.

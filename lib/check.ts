@@ -54,6 +54,8 @@ const TEASER = /\?|^why\b|\bwhat(['’]s| is) driving\b|\bkey (reasons|factors)\
 const CIRCULAR = /\bas (the )?(sensex|nifty|indices|markets?)\b[^,;:]*\b(crash|fall|drop|slip|tumble|sink|slide|rise|gain|surge|jump|rally|hit|snap)(e?s)?\b|\blead gains\s*$|\b(as|after)\b(?=[^;:]*$)[^;:]*\b(gains fade|selling grips d-street|drag|early gains|morning gains|decline|selling pressure|(shares|stocks) (slide|fall|drop|gain|rise|decline|rally|trade|surge|jump))\s*$/i;
 const DOWN = /\b(fall|fell|falls|falling|drops?|dropped|slips?|slides?|sinks?|declines?|plunges?|tumbles?|crash(es)?|down|lower|loses?|red)\b/i;
 const UP = /\b(surges?|jumps?|rises?|rose|rising|gains?|rally|rallies|soars?|climbs?|zooms?|up|higher|green)\b/i;
+// "Nifty tumbles as IT stocks drag", "falls after hitting a low": what fell, not why.
+const WHAT_NOT_WHY = /\b(as|after)\b[^;|]*\b(drags?|leads?|weighs?)\b|\bas (the )?(nifty|sensex)\b[^;|]*\bslumps?\b|\bafter hitting\b|\bas\b[^;|]*\b(stocks|shares|banks) (bleed|crash|decline|slump|tumble)s?\b/i;
 /** A headline about this stock falling cannot explain a period in which it rose. */
 export const direction = (title: string): -1 | 0 | 1 => { const down = DOWN.test(title), up = UP.test(title); return down === up ? 0 : up ? 1 : -1; };
 export function contradicts(e: Evidence, moved?: number): boolean {
@@ -64,7 +66,11 @@ export function contradicts(e: Evidence, moved?: number): boolean {
 // "Drought sink PSU banks", "export duty spooks investors": the verb itself says what did it.
 const PUSHED = /\b(?:[Ss]inks?|[Ll]ifts?|[Bb]oosts?|[Hh]urts?|[Dd]ents?|[Ss]pooks?|[Cc]heers?|[Ww]eighs? [Oo]n|[Dd]rags? [Dd]own)\s+(?!(?:As|After|Amid|On|Over|By|To|In|For|From|Below|Above|Up|Down|Nearly|Around|Most|Again|Today|Further)\b)(?:[A-Z][\w&]*|investors?|markets?|shares?|stocks?|sentiment|banks?)\b/;
 /** True only if the headline itself gives a reason for a price move. Nothing is shown as a reason without one. */
-export const givesReason = (title: string) => ((MOVED.test(title) && CAUSE.test(title)) || PUSHED.test(title)) && !TEASER.test(title) && !CIRCULAR.test(title);
+export const givesReason = (title: string) => ((MOVED.test(title) && CAUSE.test(title)) || PUSHED.test(title)) && !TEASER.test(title) && !CIRCULAR.test(title) && clauses(title).some((c) => !WHAT_NOT_WHY.test(c) && causal(c));
+const causal = (t: string) => (MOVED.test(t) && CAUSE.test(t)) || PUSHED.test(t);
+const clauses = (t: string) => [t, ...t.split(/\s*[|;]\s*/)].filter((c, i) => i > 0 || !/[|;]/.test(t));
+/** The parts of a headline that carry a reason. */
+export const reasonParts = (title: string) => clauses(title).filter((c) => !WHAT_NOT_WHY.test(c) && causal(c));
 
 /** Only "what does this mean" questions may be answered without a source. Claims about events never are. */
 export const asksMeaning = (q: string) =>

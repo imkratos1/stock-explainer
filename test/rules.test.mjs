@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { vet, numbersHold, givesReason, asksMeaning, asksAdvice, asksWhy, moverIn, proven, explains } from "../lib/check.ts";
+import { vet, numbersHold, givesReason, asksMeaning, asksAdvice, asksWhy, moverIn, proven, explains, reasonParts } from "../lib/check.ts";
 import { moveOver, scopeOf, startDay, rsi } from "../lib/moves.ts";
 import { fuzzy, stocksIn, sectorsIn } from "../lib/resolve.ts";
 import { parseFilings, parseEvents, nseDate, resultsDeadline } from "../lib/filings.ts";
@@ -171,4 +171,11 @@ test("advice and why questions are recognised", () => {
   for (const q of ["should I buy Reliance?", "is it a good time to sell TCS", "kya Reliance khareedna chahiye", "क्या रिलायंस खरीदें"]) assert.ok(asksAdvice(q), q);
   for (const q of ["why are FIIs selling", "what is a buyback", "compare HDFC Bank and ICICI Bank"]) assert.ok(!asksAdvice(q), q);
   for (const q of ["why did SBI fall", "SBI ka share aaj kyun gira?"]) assert.ok(asksWhy(q), q);
+});
+
+test("what fell is not why it fell", () => {
+  for (const t of ["Sensex, Nifty tumble as PSU banks and IT stocks drag markets lower", "Sensex Sheds 923 Points, Nifty Falls Below 25,700 As IT, PSU Banks Lead Sell-off", "Metal Stocks Crash: JSW Steel, Vedanta, Tata Steel, Hindustan Zinc Fall Up to 5% as Nifty Metal Index Slumps",
+    "TCS Share Price Extends Fall After Hitting Over Six-year Low As IT Stocks Decline; Tech Mahindra Defies Rout"]) assert.ok(!givesReason(t), t);
+  for (const t of ["IT stocks crash on revenue fears amid US’ high-interest rate environment", "Sensex plunges 923 points, Nifty falls 234 amid global risk aversion; IT stocks drag"]) assert.ok(givesReason(t), t);
+  assert.deepEqual(reasonParts("Drought Worries Sink PSU Banks 4% | Nifty, Sensex Slide 1% As IT Stocks Bleed | Closing Bell"), ["Drought Worries Sink PSU Banks 4%"]);
 });
