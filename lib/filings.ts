@@ -41,6 +41,7 @@ function cleanText(body: string, name: string) {
   return t ? t[0].toUpperCase() + t.slice(1) : body;
 }
 
+const calm = (s: string) => (s === s.toUpperCase() ? s.toLowerCase().replace(/\brs\b/g, "Rs").replace(/\/-/g, "") : s);
 export type Event = Upcoming & { name: string };
 /** Board meetings and ex-dates ahead. */
 export function parseEvents(xml: string, kind: "board" | "action"): Event[] {
@@ -51,7 +52,7 @@ export function parseEvents(xml: string, kind: "board" | "action"): Event[] {
     const purpose = text.match(/PURPOSE:?\s*([^|]+)/i)?.[1]?.trim();
     const name = title.replace(/\s+-\s+.*$/, "").trim();
     return [kind === "action"
-      ? { name, date, what: `Ex-date: ${purpose || "corporate action"}`, url: "https://www.nseindia.com/companies-listing/corporate-filings-actions", source: "NSE corporate actions" }
+      ? { name, date, what: `Ex-date: ${calm(purpose || "corporate action")}`, url: "https://www.nseindia.com/companies-listing/corporate-filings-actions", source: "NSE corporate actions" }
       : { name, date, what: `Board meeting${purpose ? `: ${purpose}` : ""}`, url: "https://www.nseindia.com/companies-listing/corporate-filings-board-meetings", source: "NSE board meetings" }];
   });
 }

@@ -6,7 +6,7 @@ import { about, news, newsFrom, newsOn, newsQuery, type News } from "./news.ts";
 import { profile, sectorsIn } from "./resolve.ts";
 import { SECTORS, STOCKS } from "./stocks.ts";
 import { day, istDay, pct, rupees, stamp, upDown } from "./text.ts";
-import { whatIf, type Side } from "./drivers.ts";
+import { DRIVERS, whatIf, type Side } from "./drivers.ts";
 import { INDUSTRIES } from "./industries.ts";
 import { holdingIn, outlook, trading, type Outlook } from "./outlook.ts";
 import type { Event, Radar } from "./radar.ts";
@@ -350,10 +350,12 @@ export async function answer(q: string, symbols: string[], sectors: string[], be
     const o = await outlook(symbols[0]);
     return { ...BLANK, note: FUTURE_NOTE, checkedAt: o.checkedAt, ai: o.ai, outlook: o, holding: holdingIn(q) };
   }
-  if (!symbols.length && future) {
+  if (!symbols.length && (future || /\b(gains?|benefits?|loses?|hurt|affected|impact)\b/i.test(q) && !asksWhy(q) && !asksMeaning(q))) {
     const all = (await orNull(stored<Radar>("radar.json")))?.value.events ?? [];
     const keys = sectors.flatMap((k) => FROM_SECTOR[k] ?? []);
-    const events = all.filter((e) => !keys.length || e.hits.some((h) => keys.includes(h.who))).slice(0, 5);
+    // "Who gains from the EU trade deal?" wants that event, not the whole list.
+    const named = Object.entries(DRIVERS).filter(([, d]) => d.about.test(q)).map(([k]) => k);
+    const events = all.filter((e) => (named.length ? named.includes(e.key) : !keys.length || e.hits.some((h) => keys.includes(h.who)))).slice(0, 5);
     if (events.length) return { ...BLANK, note: FUTURE_NOTE, checkedAt: now, events: events.map(({ told: _, ...e }) => e) };
   }
   const advice = asksAdvice(q), wantsWhy = asksWhy(q) && !advice && !asksMeaning(q);

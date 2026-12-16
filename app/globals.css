@@ -50,6 +50,7 @@ article .hits { margin-top: .6rem; border-top: 1px solid var(--line); }
 .arrow.flat { color: var(--soft); font-size: .75rem; }
 .moved { font-size: 1.0625rem; color: var(--soft); text-align: right; max-width: 5.5rem; line-height: 1.3; padding-top: .15rem; }
 .moved span { display: block; font-weight: 600; }
+.fresh { padding: .6rem 0; border-top: 1px solid var(--line); font-weight: 600; }
 .changes { padding: .75rem 0; border-top: 1px solid var(--line); }
 .foot, .row { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; }
 .foot { border-top: 1px solid var(--line); padding-top: .35rem; } .foot .term { min-height: 2.75rem; }

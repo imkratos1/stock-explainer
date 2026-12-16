@@ -13,13 +13,15 @@ import { sparks, type Spark } from "./yahoo.ts";
 const DAY = 86400000;
 export type Level = "high" | "medium" | "low";
 export type Hit = Effect & { name: string; /** Percent moved since just before the news. */ moved: number | null; ruled: boolean };
-export type Event = { id: string; key: string; way: Way; title: string; kind: string; level: Level; stage: "happened" | "planned"; hits: Hit[]; changes: string; sources: Source[]; first: string; latest: string; told?: boolean };
+export type Event = { id: string; key: string; way: Way; title: string; kind: string; level: Level; stage: "happened" | "planned"; hits: Hit[]; changes: string; sources: Source[]; first: string; latest: string; untraded?: boolean; told?: boolean };
 export type Call = { id: string; event: string; who: string; way: Way; at: string; due: string; result?: "right" | "wrong" | "flat"; gap?: number };
 export type CompanyNews = { symbol: string; name: string; way: Way | null; text: string; url: string; date: string };
 export type Radar = { scannedAt: string; ai: boolean; aiAt: string; seen: string[]; events: Event[]; company: CompanyNews[]; calls: Call[]; sent: string[] };
 const EMPTY: Radar = { scannedAt: "", ai: false, aiAt: "", seen: [], events: [], company: [], calls: [], sent: [] };
 
 const TOPICS = [
+  // What the market itself is reacting to comes first.
+  "Nifty Sensex (after OR amid OR as)", "stocks fall India (amid OR worries OR fears)", "stocks rise India (after OR on) policy",
   "India government (approves OR ban OR duty OR subsidy OR scheme) industry", "India cabinet approves crore", "RBI (repo rate OR new rules OR lending)",
   "US tariff India exports", "India trade deal", "crude oil prices", "war OR ceasefire oil markets", "India (drought OR monsoon OR flood OR cyclone)",
   "Federal Reserve interest rates", "rupee dollar", "GST (cut OR hike) India", "India defence order crore", "gold price India", "steel import duty India",
@@ -78,11 +80,11 @@ Reply with JSON only: {"events":[{"kind":"oil","way":"up","title":"...","ids":[1
     const title = said && said.length < 170 && numbersHold(said, all) && added(said, own.join(" ")).length <= 1 ? said : list[proof[0] - 1].title;
     const extra = key !== "other" ? [] : (Array.isArray(e.hits) ? e.hits : []).slice(0, 3).flatMap((h: any): Effect[] =>
       INDUSTRIES[h?.who] && (h.way === "up" || h.way === "down") && typeof h.why === "string" && h.why.length < 140 && !/\d|\b(buy|sell|should)\b/i.test(h.why) ? [{ who: h.who, way: h.way, why: h.why }] : []);
-    return key === "other" && !extra.length ? [] : [{ key, way, title, ids: proof, planned: e.planned === true, extra }];
+    return key === "other" && !extra.length ? [] : [{ key, way, title, ids: proof, planned: e.planned === true || PLANNED.test(title), extra }];
   });
-  return { found: merge([...found, ...plainRead(list).filter((p) => p.ids.length >= 3 && !found.some((f) => f.key === p.key))]), ai: true };
+  return { found: merge([...found, ...plainRead(list).filter((p) => new Set(p.ids.map((i) => list[i - 1].source)).size >= 2 && !found.some((f) => f.key === p.key))]), ai: true };
 }
-const PLANNED = /\b(may|might|could|plans?|planning|propos\w*|consider\w*|likely|expect\w*|mulls?|talks?|seeks?|demands?|urges?)\b/i;
+const PLANNED = /\b(may|might|could|plans?|planning|possible|awaits?|to sign|propos\w*|consider\w*|likely|expect\w*|mulls?|talks?|seeks?|demands?|urges?)\b/i;
 /** Without AI: group headlines the rulebook recognises. */
 export function plainRead(list: News[]): Found[] {
   const by = new Map<string, number[]>();
@@ -100,6 +102,8 @@ export function since(prices: Map<string, Spark>, symbols: string[], from: numbe
     const pts = p.timestamp.map((t, i) => [t * 1000, p.close[i]] as [number, number]).filter(([, c]) => Number.isFinite(c) && c > 0);
     // A daily bar is stamped at the open; its close is known 6 hours 15 minutes later.
     const before = pts.filter(([t]) => t + 6.25 * 3600000 <= from).at(-1);
+    // Nothing has traded since the news came out.
+    if (before && to === Infinity && before === pts.at(-1)) return [];
     const after = to === Infinity ? ([0, p.price] as [number, number]) : pts.filter(([t]) => t <= to).at(-1);
     return before && after && after[0] !== before[0] ? [(after[1] / before[1] - 1) * 100] : [];
   });
@@ -107,13 +111,15 @@ export function since(prices: Map<string, Spark>, symbols: string[], from: numbe
 }
 
 const COMPANY: [RegExp, Way | null][] = [
+  [/\b(tax|gst|customs|excise|assessment|demand notice|penalt\w*|show cause|fine of)\b/i, "down"],
   [/\b(receipt|received|receives|bags?|bagged|awarded|wins?|secured|letter of (award|acceptance|intent)|work order|purchase order|order worth|contract)\b(?!.*\b(cancel|terminat))/i, "up"],
   [/\b(default|insolvency|fraud|penalt\w*|show cause|demand notice|rating (downgrade|downgraded)|downgraded?|fire|shut ?down|suspension|import alert|warning letter|terminat\w*|cancell?ation)\b/i, "down"],
   [/\b(usfda.*(approval|clears|nil|zero)|approval from|rating upgrade|upgraded|buy ?back|bonus)\b/i, "up"],
   [/\b(resign\w*.*(chief executive|managing director|\bceo\b|\bcfo\b)|acquisition|merger|demerger)\b/i, null],
 ];
+const EMPTY_TEXT = /^(update|updates|general updates?|acquisition|intimation|press release|disclosure|merger)\b.{0,60}$|intimation under regulation|has informed the exchange about general/i;
 export function companyNews(filings: { symbol: string; name: string; text: string; url: string; date: string }[]): CompanyNews[] {
-  return filings.flatMap((f) => { const hit = COMPANY.find(([re]) => re.test(f.text)); return hit ? [{ symbol: `${f.symbol}.NS`, name: findStock(`${f.symbol}.NS`)?.name ?? f.name.replace(/\s+(Limited|Ltd\.?)$/i, ""), way: hit[1], text: f.text, url: f.url, date: f.date }] : []; })
+  return filings.filter((f) => f.text.length > 24 && !EMPTY_TEXT.test(f.text)).flatMap((f) => { const hit = COMPANY.find(([re]) => re.test(f.text)); return hit ? [{ symbol: `${f.symbol}.NS`, name: findStock(`${f.symbol}.NS`)?.name ?? f.name.replace(/\s+(Limited|Ltd\.?)$/i, ""), way: hit[1], text: f.text, url: f.url, date: f.date }] : []; })
     .sort((a, b) => Number(!!findStock(b.symbol)) - Number(!!findStock(a.symbol)) || b.date.localeCompare(a.date))
     .filter((x, i, a) => a.findIndex((y) => y.symbol === x.symbol) === i).slice(0, 12);
 }
@@ -176,6 +182,7 @@ export async function scan(force = false): Promise<Radar> {
   const kept = events.filter((e) => real[e.key] == null || Math.abs(real[e.key]!) < 0.3 || (real[e.key]! > 0) === (e.way === "up"));
   for (const e of kept) {
     for (const h of e.hits) h.moved = since(prices, tracked(h.who), Date.parse(e.first));
+    e.untraded = prices.size > 0 && e.hits.every((h) => h.moved == null);
     const outlets = new Set(e.sources.map((s) => s.source)).size;
     e.level = e.key === "other" || e.stage === "planned" ? (outlets >= 3 && e.key !== "other" ? "medium" : "low") : outlets >= 3 ? "high" : outlets >= 2 ? "medium" : "low";
   }

@@ -40,6 +40,7 @@ const week = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-1
 test("moves are counted from the close before the news", () => {
   const m = new Map([["A", spark([bar("2026-12-14", 100), bar("2026-12-15", 110), bar("2026-12-16", 121)])]]);
   assert.equal(since(m, ["A"], Date.parse("2026-12-15T12:00:00Z")).toFixed(1), "10.0");
+  assert.equal(since(m, ["A"], Date.parse("2026-12-16T12:00:00Z")), null, "no trading since the news");
   assert.equal(since(m, ["A"], Date.parse("2026-12-15T05:00:00Z")).toFixed(1), "21.0");
 });
 test("a call is scored against the market and only after it was made", () => {
@@ -52,7 +53,7 @@ test("a call is scored against the market and only after it was made", () => {
 });
 test("company filings: good, bad or unclear", () => {
   const f = (symbol, text) => ({ symbol, name: symbol, text, url: text, date: "2026-12-16" });
-  const got = companyNews([f("SBIN", "Receipt of work order worth Rs 500 crore"), f("TCS", "Penalty order from tax department"), f("INFY", "Newspaper advert")]);
+  const got = companyNews([f("SBIN", "Receipt of work order worth Rs 500 crore"), f("TCS", "The receipt of GST Assessment order from Office of the Joint Commissioner"), f("INFY", "Newspaper advert in two papers today"), f("ULTRACEMCO", "Update on Acquisition of shares")]);
   assert.deepEqual(got.map((x) => [x.symbol, x.way]).sort(), [["SBIN.NS", "up"], ["TCS.NS", "down"]].sort());
 });
 test("industries: own list first, then Yahoo's label", () => {
@@ -85,7 +86,7 @@ test("worst fall and balance", () => {
 });
 test("news about an event, not about the price", () => {
   assert.ok(isEvent("Reliance To Pay Rs 16,371 Crore To Settle Decade-Old Gas Dispute"));
-  for (const t of ["Reliance shares slip 2%", "Reliance share price today", "Why is Reliance in focus?"]) assert.ok(!isEvent(t), t);
+  for (const t of ["Reliance shares slip 2%", "Reliance share price today", "Why is Reliance in focus?", "Small Gas Engine Market Size, Forecasts Report 2026-2035", "Compare with KIRLOSKAR INDUSTRIES", "Nifty 50 dips 200 points; RIL among major drags"]) assert.ok(!isEvent(t), t);
 });
 
 const x = { name: "Acme", symbol: "ACME.NS", price: 500, asOf: "", industries: [{ key: "it", name: "IT companies" }], week: 2, month: 3, year: 10, worst: { pct: -40, from: "", to: "" }, swing: 1, turnover: 1e9, below200: false, rsi: 50, offHigh: -5, pe: 20, loss: false, growth: 10, debt: 0.2, roe: 15, cap: 1e12, results: null, hurt: [], help: [] };

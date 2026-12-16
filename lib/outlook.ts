@@ -1,5 +1,5 @@
 import { askJson } from "./ai.ts";
-import { added, numbersHold } from "./check.ts";
+import { added, isEvent, numbersHold } from "./check.ts";
 import { facts, keyNumbers } from "./explain.ts";
 import { filingsFor, upcoming } from "./filings.ts";
 import { INDUSTRIES, industriesOf } from "./industries.ts";
@@ -90,7 +90,8 @@ function points(g: Gathered): { good: Point[]; bad: Point[] } {
   if (!x.loss && x.roe != null && x.roe >= 15) good.push({ text: `It earns well on its owners' money: ₹${x.roe.toFixed(0)} of profit a year for every ₹100.`, weight: 1, source: acc });
   if (x.debt != null && x.debt > 1.5) bad.push({ text: `It owes a lot: ₹${(x.debt * 100).toFixed(0)} of debt for every ₹100 its owners have put in.`, weight: 1, source: acc });
   else if (x.debt != null && x.debt < 0.3) good.push({ text: "It has little debt.", weight: 0.5, source: acc });
-  if (x.pe != null && x.pe > 50) bad.push({ text: `The price is high for what it earns: ${x.pe.toFixed(0)} years of last year's profit. Good news may already be in the price.`, weight: 1, source: acc });
+  if (x.pe != null && x.pe > 40) bad.push({ text: `The price is high for what it earns: ${x.pe.toFixed(0)} years of last year's profit. Good news may already be in the price.`, weight: 1, source: acc });
+  if (x.offHigh < -30) bad.push({ text: `It is ${abs(x.offHigh, 0)}% below its highest price of the past year, so people who bought near the top are still at a loss.`, weight: 1, source: price });
   if (x.below200 === true) bad.push({ text: "The price is below its average of the last 200 trading days, so the longer trend is weak.", weight: 1, source: price });
   if (x.below200 === false) good.push({ text: "The price is above its average of the last 200 trading days, so the longer trend is up.", weight: 1, source: price });
   if (x.rsi != null && x.rsi >= 72) bad.push({ text: "It has risen very fast lately. Prices often pause or slip back after that.", weight: 0.5, source: price });
@@ -102,11 +103,10 @@ function points(g: Gathered): { good: Point[]; bad: Point[] } {
 /** Recent headlines about the company or its industry that could matter from here. The AI picks and simplifies; the headline has the last word. */
 async function comingNews(g: Gathered): Promise<{ good: Point[]; bad: Point[]; ai: boolean }> {
   const ind = g.inds[0] ? INDUSTRIES[g.inds[0]].name : null;
-  const [own, wide] = await Promise.all([
-    orNull(news(newsQuery(g.info), { days: 30, limit: 14, keep: about(g.info) })),
-    ind ? orNull(news(`India ${ind.toLowerCase()} (government OR policy OR export OR demand)`, { days: 14, limit: 8 })) : [],
+  const [own] = await Promise.all([
+    orNull(news(newsQuery(g.info), { days: 30, limit: 16, keep: (n) => about(g.info)(n) && isEvent(n.title) })),
   ]);
-  const list: Evidence[] = [...(own ?? []), ...(wide ?? [])].map((n, i) => ({ id: `N${i + 1}`, kind: "news", ...n }));
+  const list: Evidence[] = (own ?? []).map((n, i) => ({ id: `N${i + 1}`, kind: "news", ...n }));
   if (!list.length) return { good: [], bad: [], ai: true };
   const got = await askJson<{ items: any[] }>(
     `Pick headlines that could affect ${g.info.name}${ind ? ` (${ind})` : ""} in the coming weeks or months: orders, results, government or RBI decisions, trade, costs, legal trouble, management.

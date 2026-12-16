@@ -30,6 +30,7 @@ export function EventCard({ e, open = false }: { e: Ev; open?: boolean }) {
       <ul className="hits">{e.hits.map((h) => (
         <li key={h.who}><Arrow way={h.way} /><div><b>{h.name}</b><span>{h.why}</span></div>
           <span className="moved">{h.moved == null ? "" : Math.abs(h.moved) < 0.5 ? "not moved yet" : <><span className={tone(h.moved)}>{pct(h.moved)}</span> so far</>}</span></li>))}</ul>
+      {e.untraded && <p className="fresh">The market has not traded since this news.</p>}
       {more && <>{e.changes && <p className="changes"><b>What would change this:</b> {e.changes}</p>}
         <ul className="links">{e.sources.slice(0, 4).map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer">{s.title}</a> <span className="small">{s.source}, {day(s.date)}</span></li>)}</ul></>}
       <div className="foot"><button className="term" onClick={() => explain(`${SURE[e.level][0]} signal`, SURE[e.level][1])}>{SURE[e.level][0]} signal</button><button className="link" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Less" : `Sources and more`}</button></div>

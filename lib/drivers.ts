@@ -56,9 +56,9 @@ export const DRIVERS: Record<string, Driver> = {
   tariff: {
     about: /\b(tariffs?|trade (deal|pact|agreement|talks|war)|fta|free trade)\b/i,
     up: { name: "Higher taxes on Indian exports", when: /\b(impos\w*|hikes?|raises?|threat\w*|new tariffs?|additional|doubles?|slaps?|collapse\w*|stall\w*|trade war)\b/i,
-      effects: [l("textile", "A large part of their sales goes to the US."), l("autoparts", "They sell a lot to US and European car makers."), l("seafood", "The US is their biggest buyer."), l("jewel", "Gems and jewellery are a big export.")], changes: "A trade deal, or a delay in the new taxes." },
-    down: { name: "Trade deal or lower taxes on exports", when: /\b(sign\w*|agree\w*|cuts?|lowers?|eases?|relief|clinch\w*|conclude\w*|finali[sz]e\w*|exempt\w*|deal (done|close)|waive\w*)\b/i,
-      effects: [g("textile", "Their goods get cheaper for foreign buyers."), g("autoparts", "Easier sales to foreign car makers."), g("seafood", "The US is their biggest buyer."), g("jewel", "Gems and jewellery are a big export.")], changes: "Talks breaking down, or the final terms leaving these goods out." },
+      effects: [l("textile", "Most of what they make is sold abroad."), l("autoparts", "They sell a lot to US and European car makers."), l("seafood", "Most of their shrimp is sold abroad."), l("jewel", "Gems and jewellery are a big export.")], changes: "A trade deal, or a delay in the new taxes." },
+    down: { name: "Trade deal or lower taxes on exports", when: /\b(sign\w*|agree\w*|cuts?|lowers?|eases?|relief|clinch\w*|conclude\w*|finali[sz]e\w*|exempt\w*|deal (done|close)|waive\w*|zero-?duty|duty-?free|opens?)\b/i,
+      effects: [g("textile", "Their goods get cheaper for foreign buyers."), g("autoparts", "Easier sales to foreign car makers."), g("seafood", "Most of their shrimp is sold abroad."), g("jewel", "Gems and jewellery are a big export.")], changes: "Talks breaking down, or the final terms leaving these goods out." },
   },
   visa: {
     about: /\b(h-?1b|visa (fee|rule|wage|cap)|outsourcing (tax|bill))\b/i,
