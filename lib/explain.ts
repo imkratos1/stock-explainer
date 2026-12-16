@@ -2,7 +2,7 @@ import { askJson } from "./ai.ts";
 import { asksMeaning, contradicts, givesReason, vet, type Draft } from "./check.ts";
 import { FILINGS_PAGE, filingsFor, policyDates, todaysFilings, upcoming } from "./filings.ts";
 import { average, bigDays, moveOver, moveRows, rsi, scopeOf } from "./moves.ts";
-import { about, news, newsOn, newsQuery, type News } from "./news.ts";
+import { about, news, newsFrom, newsOn, newsQuery, type News } from "./news.ts";
 import { profile } from "./resolve.ts";
 import { SECTORS, STOCKS } from "./stocks.ts";
 import { day, istDay, pct, rupees, stamp, upDown } from "./text.ts";
@@ -95,10 +95,13 @@ export async function why(symbol: string): Promise<Why> {
   const isAbout = about(info);
   const [own, wide, filed, data] = await Promise.all([
     orNull(news(newsQuery(info), { days: 30, limit: 14, keep: isAbout })),
-    f.scope === "flat" ? [] : orNull(news(sec ? `"${sec.name}" OR "Nifty" shares today` : "Nifty Sensex today", { days: 2, limit: 6, keep: (n) => /nifty|sensex|market|sector|stocks/i.test(n.title) })),
+    f.scope === "flat" ? [] : orNull(newsFrom([...(sec ? [`"${sec.name}" stocks (after OR amid OR as)`] : []), "Nifty Sensex (after OR amid OR as)"], { days: 2, limit: 7, keep: (n) => /nifty|sensex|market|sector|stocks/i.test(n.title) })),
     filingsFor(symbol), backdrop(),
   ]);
-  const older = await orNull(news(`${newsQuery(info)} (surge OR plunge OR rally OR fall OR jump)`, { days: 365, limit: 6, keep: (n) => isAbout(n) && givesReason(n.title) && Date.parse(n.date) < Date.now() - 30 * DAY }));
+  // For the year, look up the biggest days that pushed the price the way it ended up.
+  const yearPct = f.moves.find((m) => m.period === "year")?.stock?.pct ?? 0;
+  const pushes = bigDays(stock.bars.filter((b) => b.t >= stock.time - 366 * 86400 && b.t < stock.time - 30 * 86400), 10).filter((d) => Math.sign(d.pct) === Math.sign(yearPct)).slice(0, 3);
+  const older = (await Promise.all(pushes.map((d) => orNull(newsOn(newsQuery(info), d.date, d.pct, isAbout))))).flatMap((l) => l ?? []);
 
   const priceTime = stock.time * 1000;
   const prev = stock.bars.filter((b) => istDay(b.t * 1000) < istDay(priceTime)).at(-1);
@@ -107,7 +110,7 @@ export async function why(symbol: string): Promise<Why> {
   const windows: Record<Period, [number, number]> = { day: [prevClose, priceTime], week: [priceTime - 9 * DAY, priceTime], month: [priceTime - 34 * DAY, priceTime], year: [priceTime - 372 * DAY, priceTime] };
 
   const filings = filed.list.filter((x) => Date.parse(x.date) >= windows.year[0]).slice(0, 14);
-  const evidence = [...filingEvidence(filings), ...asEvidence(own ?? [], "N"), ...asEvidence(wide ?? [], "M"), ...asEvidence(older ?? [], "Y"), ...data];
+  const evidence = [...filingEvidence(filings), ...asEvidence(own ?? [], "N"), ...asEvidence(wide ?? [], "M"), ...asEvidence(older, "Y"), ...data];
   const given = [f.summary, f.verdict, ...f.moves.map((m) => `${m.period}: ${info.name} ${m.stock ? pct(m.stock.pct) : "unknown"}; ${sec?.name ?? "sector"} ${m.sector != null ? pct(m.sector) : "unknown"}; NIFTY 50 ${m.nifty != null ? pct(m.nifty) : "unknown"}`), ...evidence.map(line)].join("\n");
 
   const moved = Object.fromEntries(f.moves.map((m) => [m.period, m.stock?.pct ?? undefined])) as Partial<Record<Period, number>>;
@@ -179,7 +182,7 @@ export async function details(symbol: string) {
     keyNumbers(symbol, stock.price), filingsFor(symbol),
     peers.length ? orNull(Promise.all(peers.map((p) => orNull(series(p.symbol))))) : [],
     Promise.all(peers.map((p) => orNull(fundamentals(p.symbol)))),
-    Promise.all(big.map((d) => orNull(newsOn(newsQuery(info), d.date, isAbout)))),
+    Promise.all(big.map((d) => orNull(newsOn(newsQuery(info), d.date, d.pct, isAbout)))),
   ]);
   const closes = new Set(year.map((b) => istDay(b.t * 1000)));
   const tradingDay = (iso: string) => { let d = istDay(iso); for (let i = 0; i < 6 && !closes.has(d); i++) d = new Date(Date.parse(d) + DAY).toISOString().slice(0, 10); return closes.has(d) ? d : null; };
@@ -233,7 +236,7 @@ export async function market() {
 
   const picks = [...up, ...down];
   const [big, flows, data, filed, ...own] = await Promise.all([
-    orNull(news("Nifty Sensex market why today", { days, limit: 12, keep: (n) => /nifty|sensex|market|stocks|dalal/i.test(n.title) })),
+    orNull(newsFrom(["Nifty Sensex (after OR amid OR as)", "Indian shares Nifty", "Sensex Nifty why today"], { days, limit: 14, keep: (n) => /nifty|sensex|market|stocks|dalal/i.test(n.title) })),
     orNull(news("FII DII net bought sold crore", { days, limit: 3, keep: (n) => /\b(fii|fpi|dii|foreign)/i.test(n.title) })),
     backdrop(), orNull(todaysFilings()),
     ...picks.map((p) => orNull(news(newsQuery(p.stock), { days, limit: 3, keep: about(p.stock) }))),

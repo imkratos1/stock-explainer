@@ -1,5 +1,6 @@
 import { get } from "./http.ts";
-import { norm } from "./text.ts";
+import { direction, givesReason } from "./check.ts";
+import { istDay, norm } from "./text.ts";
 import type { Stock } from "./types.ts";
 
 export type News = { title: string; source: string; url: string; date: string };
@@ -9,7 +10,12 @@ const decode = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").rep
 const tag = (x: string, n: string) => decode(x.match(new RegExp(`<${n}[^>]*>([\\s\\S]*?)</${n}>`, "i"))?.[1] ?? "");
 
 // Tips and price targets are opinions about the future, not reasons for a past move.
-const TIPS = /target price|price target|\btarget\b.*(₹|rs\.?)|stocks? to (buy|watch|sell)|\bbuy or sell\b|should you (buy|sell|invest)|multibagger|\bbuy,? (sell|hold)\b|top picks?|stock picks?|\bastro/i;
+const TIPS = /target price|price target|\btarget\b.*(₹|rs\.?)|stocks? to (buy|watch|sell)|\bbuy or sell\b|should you (buy|sell|invest)|multibagger|\bbuy,? (sell|hold)\b|top picks?|stock picks?|\bastro|\btgt\b|\bSL \d|fair value|analysts? (lift|cut|raise)|trade setup|hot stocks|technical (view|analysis)/i;
+// Sites that publish machine-written or promotional market posts.
+const WEAK = /multibagg|univest|scanx|unlistedzone|simply ?wall|stocktwits|tradingview ideas/i;
+// "Tecsys (TSX:TCS)": the same letters, a different company.
+const FOREIGN = /\((?!NSE|BSE)[A-Z]{2,7}\s?:\s?[A-Z.]{1,6}\)/;
+export const usable = (n: News) => !TIPS.test(n.title) && !WEAK.test(n.source) && !FOREIGN.test(n.title) && n.title.length <= 190 && !/[#\n]/.test(n.title);
 
 async function google(q: string, limit: number): Promise<News[]> {
   const xml = await (await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-IN&gl=IN&ceid=IN:en`, { revalidate: 600 })).text();
@@ -39,17 +45,35 @@ export async function news(q: string, { days = 7, limit = 10, keep = () => true 
   return tidy(found.filter((n) => Date.parse(n.date) >= since && keep(n)), limit);
 }
 
-export async function newsOn(q: string, date: string, keep: (n: News) => boolean, limit = 2): Promise<News[]> {
+/** Headlines about one day's move: from that day or the next, and not pointing the other way. */
+export async function newsOn(q: string, date: string, pct: number, keep: (n: News) => boolean, limit = 2): Promise<News[]> {
   const d = Date.parse(date);
   const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
-  return tidy((await google(`${q} after:${iso(d - 86400000)} before:${iso(d + 2 * 86400000)}`, 8)).filter(keep), limit);
+  const found = await google(`${q} after:${iso(d - 86400000)} before:${iso(d + 2 * 86400000)}`, 10);
+  return tidy(found.filter((n) => keep(n) && fitsDay(n, date, pct)), limit);
+}
+export function fitsDay(n: News, date: string, pct: number): boolean {
+  const on = istDay(n.date);
+  if (on !== date && on !== iso1(date)) return false;
+  const way = direction(n.title);
+  // A next-day headline has to agree with the move, or it is probably about the next day's price.
+  return on === date ? way === 0 || way === Math.sign(pct) : way === Math.sign(pct);
+}
+const iso1 = (date: string) => new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10);
+
+/** Several searches at once. Headlines that name a cause come first, then the newest. */
+export async function newsFrom(queries: string[], opts: { days: number; limit: number; keep?: (n: News) => boolean }): Promise<News[]> {
+  const got = await Promise.allSettled(queries.map((q) => news(q, { ...opts, limit: 20 })));
+  if (got.every((g) => g.status === "rejected")) throw new Error("news search failed");
+  const all = tidy(got.flatMap((g) => (g.status === "fulfilled" ? g.value : [])), 60);
+  return [...all.filter((n) => givesReason(n.title)), ...all.filter((n) => !givesReason(n.title))].slice(0, opts.limit);
 }
 
 function tidy(list: News[], limit: number): News[] {
   const seen = new Set<string>();
   return list.filter((n) => {
     const k = norm(n.title).slice(0, 60);
-    if (TIPS.test(n.title) || seen.has(k)) return false;
+    if (!usable(n) || seen.has(k)) return false;
     seen.add(k);
     return true;
   }).sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
@@ -63,11 +87,12 @@ export function handles(stock: Pick<Stock, "symbol" | "name" | "aliases">): stri
 }
 export function about(stock: Pick<Stock, "symbol" | "name" | "aliases">) {
   const hs = handles(stock);
-  return (n: News) => { const t = ` ${norm(n.title)} `; return hs.some((h) => t.includes(` ${h} `)); };
+  return (n: News) => { const t = ` ${norm(n.title)} `; return hs.some((h) => t.includes(` ${h} `) && !t.includes(` ${h} peer `)); };
 }
 export function newsQuery(stock: Pick<Stock, "symbol" | "name" | "aliases">): string {
   const name = stock.name.replace(/\b(Limited|Ltd\.?)/gi, "").trim();
   const ticker = stock.symbol.replace(/\.(NS|BO)$/, "");
-  const extra = stock.aliases.find((a) => a.length > 3);
-  return `("${name}"${ticker !== name.toUpperCase() ? ` OR "${ticker}"` : ""}${extra ? ` OR "${extra}"` : ""}) (share OR shares OR stock OR results)`;
+  // Short names such as SBI and L&T are what headlines actually use.
+  const names = [name, ...(ticker !== name.toUpperCase() ? [ticker] : []), ...stock.aliases.filter((x) => x.length > 2).slice(0, 2)];
+  return `(${[...new Set(names)].map((x) => `"${x}"`).join(" OR ")}) (share OR shares OR stock OR results)`;
 }

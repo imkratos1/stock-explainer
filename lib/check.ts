@@ -48,17 +48,21 @@ export function vet(drafts: unknown, evidence: Evidence[], given: string, opts: 
 }
 
 const MOVED = /\b(fall|fell|falls|drop|drops|slip|slips|slide|slides|sink|sinks|decline|declines|plunge|plunges|tumble|tumbles|crash|crashes|surge|surges|jump|jumps|rise|rises|rose|gain|gains|rally|rallies|soar|soars|climb|climbs|zoom|zooms|up|down|lower|higher|red|green)\b/i;
-const CAUSE = /\b(as|after|on|amid|over|following|due to|despite)\b/i;
+const CAUSE = /\b(as(?! of\b)|after|amid|following|due to|despite|on (?!(the )?(bourses|nse|bse|dalal|monday|tuesday|wednesday|thursday|friday|january|february|march|april|may|june|july|august|september|october|november|december|\d))|over (?!₹|rs\b|\d))\b/i;
+// Headlines that promise a reason without giving it, or only say that shares moved because shares moved.
+const TEASER = /\?|\bkey (reasons|factors)\b|\breasons (why|behind)\b|\bhere('?s| are| is)\b|\bcheck\b|\bexplained\b/i;
+const CIRCULAR = /\b(as|after)\b(?=[^;:]*$)[^;:]*\b(gains fade|early gains|morning gains|decline|selling pressure|(shares|stocks) (slide|fall|drop|gain|rise|decline|rally|trade|surge|jump))\s*$/i;
 const DOWN = /\b(fall|fell|falls|falling|drops?|dropped|slips?|slides?|sinks?|declines?|plunges?|tumbles?|crash(es)?|down|lower|loses?|red)\b/i;
 const UP = /\b(surges?|jumps?|rises?|rose|rising|gains?|rally|rallies|soars?|climbs?|zooms?|up|higher|green)\b/i;
 /** A headline about this stock falling cannot explain a period in which it rose. */
+export const direction = (title: string): -1 | 0 | 1 => { const down = DOWN.test(title), up = UP.test(title); return down === up ? 0 : up ? 1 : -1; };
 export function contradicts(e: Evidence, moved?: number): boolean {
   if (moved == null || e.kind !== "news" || !/^[NY]/.test(e.id)) return false;
-  const down = DOWN.test(e.title), up = UP.test(e.title);
-  return down !== up && (moved > 0 ? down : up);
+  const way = direction(e.title);
+  return way !== 0 && way !== Math.sign(moved);
 }
 /** Without AI we can still show headlines that themselves give a reason for a price move. */
-export const givesReason = (title: string) => MOVED.test(title) && CAUSE.test(title);
+export const givesReason = (title: string) => MOVED.test(title) && CAUSE.test(title) && !TEASER.test(title) && !CIRCULAR.test(title);
 
 /** Only "what does this mean" questions may be answered without a source. Claims about events never are. */
 export const asksMeaning = (q: string) =>

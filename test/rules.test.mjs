@@ -5,6 +5,8 @@ import { moveOver, scopeOf, startDay, rsi } from "../lib/moves.ts";
 import { fuzzy, stocksIn, sectorsIn } from "../lib/resolve.ts";
 import { parseFilings, parseEvents, nseDate, resultsDeadline } from "../lib/filings.ts";
 import { withoutAi } from "../lib/explain.ts";
+import { about, fitsDay, newsQuery, usable } from "../lib/news.ts";
+import { findStock } from "../lib/stocks.ts";
 
 const T = Date.parse("2026-12-15T10:00:00Z"), D = 86400000;
 const ev = [
@@ -95,4 +97,29 @@ test("a reason must fit the direction of the move", () => {
   assert.equal(vet(d, ev, given, { windows, moved: { day: 1.2 } }).length, 0);
   assert.equal(vet(d, ev, given, { windows, moved: { day: -2.31 } }).length, 1);
   assert.equal(withoutAi(ev, windows, { day: 1, week: 1, month: 1, year: 1 }).length, 0);
+});
+
+// Real headlines from the first live run, 16 Dec 2026.
+test("headlines that state a cause, and ones that do not", () => {
+  for (const t of ["IT, Reliance lead decline as Indian shares fall after US rate hike", "IT Stocks Decline: Wipro, Infosys, TCS Shares Fall As US Finalises H-1B Visa Wage Hike Rule",
+    "Suzlon Energy shares sink 8% after Q2 results miss margin expectations", "HDFC Bank Stock Price Slips as Senior Executive Rakesh Singh Resigns After 15 Years Amid Leadership Changes",
+    "TCS shares rise over 1% as company expands AI capabilities through Mistral tie-up"]) assert.ok(givesReason(t), t);
+  for (const t of ["Why is market falling today? Sensex tumbles over 850 points, Nifty below 25,700. 4 key factors behind near", "Infosys Share Price Falls Over 2% Intraday While Wipro and TCS Lead Recovery in IT Stocks",
+    "HDFC Bank shares slips 1% as early gains fade", "HDFC Bank shares shed early gains to close marginally lower on bourses", "TCS Share Price Falls Again as IT Stocks Face Selling Pressure",
+    "Why IT Stocks Are Falling Today: Nifty IT Index Drops Over 2% in Early Trade as HCL Tech, Infosys and TCS Shares Slide", "Suzlon Energy Share Price Fall Streak after decline"]) assert.ok(!givesReason(t), t);
+});
+test("other companies, tips and promotional sites are left out", () => {
+  const n = (title, source = "Paper") => ({ title, source, url: "https://x", date: "2026-12-16T05:00:00Z" });
+  assert.ok(!usable(n("Tecsys (TSX:TCS) Stock Rises After Strong Outlook")));
+  assert.ok(usable(n("TCS (NSE:TCS) shares fall after results")));
+  assert.ok(!usable(n("Buy HDFC Bank Futures: SL 865 Tgt 883")));
+  assert.ok(!usable(n("Reliance Industries Limited falls 21% amid tax and Jio concerns", "Multibagg AI")));
+  assert.ok(!about(findStock("SUZLON.NS"))(n("Suzlon peer at 52-week low")));
+  assert.match(newsQuery(findStock("SBIN.NS")), /"sbi"/);
+});
+test("a chart day only gets headlines from that day that fit the move", () => {
+  const n = (title, date) => ({ title, source: "P", url: "u", date });
+  assert.ok(!fitsDay(n("TCS Share Price Rises 2.59% on AI Launch", "2026-10-15T07:00:00Z"), "2026-10-13", 6.79), "two days later");
+  assert.ok(!fitsDay(n("TCS Share Price Extends Fall", "2026-06-03T07:00:00Z"), "2026-06-02", 6.51), "wrong direction");
+  assert.ok(fitsDay(n("TCS shares plunge as IT stocks sell off", "2026-06-03T07:00:00Z"), "2026-06-03", -8.39));
 });
