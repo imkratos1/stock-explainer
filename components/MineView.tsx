@@ -34,7 +34,7 @@ function Card({ c, b, children, go, foot }: { c: Choice; b?: Brief; children?: R
       <button className="face" onClick={() => go(c)}><span><b>{b?.name ?? c.name}</b>{b && <i>{rupees(b.price)}</i>}</span>{b && <span><b><Pct n={b.day} short /></b><i>week <Pct n={b.week} short /></i></span>}</button>
       {children}
       {b && <div className="brief">
-        {b.news ? <p><a className="news" href={b.news.url} target="_blank" rel="noreferrer">{b.news.title}</a><span className="meta">{b.news.source}, {ago(b.news.date)}</span></p> : <p className="none">No news about the company in the last 10 days.</p>}
+        {b.news ? <p><a className="news" href={b.news.url} target="_blank" rel="noreferrer">{b.news.title}</a><span className="meta">{b.news.source}, {ago(b.news.date)}</span></p> : <p className="none">No news about the company in the last month.</p>}
         {b.wider && <p className="wide"><Arrow way={b.wider.way} /><span><b>{b.wider.kind}.</b> {b.wider.why}</span></p>}
         {b.next && <p className="small"><b>{day(b.next.date)}:</b> {b.next.what}</p>}
       </div>}

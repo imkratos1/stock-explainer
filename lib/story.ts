@@ -8,7 +8,7 @@ import { about, newsBetween, newsOn, newsQuery, type News } from "./news.ts";
 import { alike } from "./feed.ts";
 import { profile } from "./resolve.ts";
 import type { Source } from "./drivers.ts";
-import { day, istDay } from "./text.ts";
+import { day, istDay, norm } from "./text.ts";
 import type { Bar } from "./types.ts";
 import { quarters, search, series } from "./yahoo.ts";
 
@@ -32,6 +32,10 @@ export function legs(bars: Bar[], turn = 13): { from: Bar; to: Bar; pct: number 
   if (way !== 0) pts.push(far);
   return pts.slice(1).map((p, i) => ({ from: pts[i], to: p, pct: (p.c / pts[i].c - 1) * 100 })).filter((l) => Math.abs(l.pct) >= turn);
 }
+
+const MONTHS: Record<string, string> = { 1: "April to June", 2: "July to September", 3: "October to December", 4: "January to March" };
+/** Indian companies count quarters from April. "Q3" means nothing to most people, so the months are written out. */
+export const months = (t: string) => t.replace(/\bQ([1-4])\b(?:\s*(?:FY|fiscal)\s*'?\d{2,4})?(\s+(?:results?|profit|PAT|net|revenue|earnings|margins?|sales))?/gi, (_, q, next) => `${MONTHS[q]}${next ? ` quarter${next}` : " quarter"}`).replace(/\bYoY\b/gi, "from a year earlier").replace(/\bPAT\b/g, "profit");
 
 const REAL = /\b(profits?|margins?|revenue|results?|order|orders|stake|fraud|penalt\w*|resign\w*|ceo|demerger|split|bonus|acqui\w*|investment|invests?|plant|capacity|downgrad\w*|upgrad\w*|guidance|costs?|tariffs?|ban|approv\w*|deal|loans?|npa|rbi|sebi|gst|demand|sales|block deal|offer for sale)\b/i;
 /** Headlines that best explain a move: ones that give the reason, then real events that fit its direction. */
@@ -83,8 +87,8 @@ export async function story(symbol: string): Promise<Story> {
     Promise.all(turns.map((l) => orNull(newsBetween(`${q.replace(/ \(share OR.*$/, "")} (profit OR margin OR results OR falls OR rises OR order)`, iso(l.from), iso(l.to), isAbout)))),
   ]);
   const moves: Past[] = [
-    ...days.map((d, i): Past => { const c = causes(ofDays[i] ?? [], d.pct); return { from: d.date, to: d.date, pct: d.pct, ...bar(d.date), text: c.picked[0]?.title ?? "", clear: c.clear, sources: c.picked.map(source) }; }),
-    ...turns.map((l, i): Past => { const c = causes(ofLegs[i] ?? [], l.pct, 3); return { from: iso(l.from), to: iso(l.to), pct: l.pct, start: l.from.c, end: l.to.c, text: c.picked[0]?.title ?? "", clear: c.clear, sources: c.picked.map(source) }; }),
+    ...days.map((d, i): Past => { const c = causes(ofDays[i] ?? [], d.pct); return { from: d.date, to: d.date, pct: d.pct, ...bar(d.date), text: months(c.picked[0]?.title ?? ""), clear: c.clear, sources: c.picked.map(source) }; }),
+    ...turns.map((l, i): Past => { const c = causes(ofLegs[i] ?? [], l.pct, 3); return { from: iso(l.from), to: iso(l.to), pct: l.pct, start: l.from.c, end: l.to.c, text: months(c.picked[0]?.title ?? ""), clear: c.clear, sources: c.picked.map(source) }; }),
   ];
   const qs = (profits ?? []).slice(-5);
   // Results that came out during a long fall or rise are part of its story even when no headline says so.
@@ -102,6 +106,14 @@ export async function story(symbol: string): Promise<Story> {
 /** Year-on-year change of each quarter we can compare. Results come out up to 45 days after the quarter ends. */
 export const results = (qs: Quarter[]) => qs.flatMap((x) => { const old = qs.find((y) => Math.abs(Date.parse(x.end) - Date.parse(y.end) - 365 * DAY) < 10 * DAY); return [{ ...x, known: new Date(Date.parse(x.end) + 40 * DAY).toISOString().slice(0, 10), change: old && old.profit > 0 ? (x.profit / old.profit - 1) * 100 : null }]; });
 
+const EMPTY = new Set("shares share stock stocks price prices rise rises rose jump jumps jumped surge surges soar soars climb climbs gain gains rally rallies zoom zooms fall falls fell drop drops slip slips slump slumps slumped tumble tumbles plunge plunges slide slides down after amid from with this that here what year high today record limited ltd india check details know over into their".split(" "));
+/** A rewrite is only worth having if it keeps what the headline says beyond "the shares fell". */
+export function keeps(text: string, headline: string, name: string): boolean {
+  const own = new Set(norm(name).split(" ")), t = norm(text);
+  const facts = [...new Set(norm(months(headline)).split(" "))].filter((w) => w.length > 3 && !EMPTY.has(w) && !own.has(w) && !/^\d/.test(w));
+  return facts.length === 0 ? false : facts.filter((w) => t.includes(w.slice(0, 5))).length / facts.length >= 0.5;
+}
+
 /** One AI call turns the headlines into plain sentences. Anything it adds of its own is thrown away and the headline stays. */
 async function simplify(name: string, moves: Past[]): Promise<boolean> {
   const list = moves.map((m, i) => ({ m, i })).filter(({ m }) => m.sources.length);
@@ -109,21 +121,23 @@ async function simplify(name: string, moves: Past[]): Promise<boolean> {
   const got = await askJson<{ items: { id: number; text: string }[] }>(
     `Rewrite what the headlines say about ${name} for someone who knows nothing about shares.
 
-${list.map(({ m, i }) => `[${i}] price ${m.pct > 0 ? "rose" : "fell"}. Headlines: ${m.sources.map((s) => s.title).join(" | ")}`).join("\n")}
+${list.map(({ m, i }) => `[${i}] price ${m.pct > 0 ? "rose" : "fell"}. Headlines: ${m.sources.map((s) => months(s.title)).join(" | ")}`).join("\n")}
 
 Rules:
-- One short plain sentence for each id, saying what happened to the company.
+- One plain sentence for each id, saying the REASON behind the move: what happened at the company or in the market. The size of the price move is already on screen, so "the shares fell" alone is useless.
 - Use only words and numbers from that id's headlines. Never add a cause, feeling or number that is not there.
-- Spell out jargon: "Q2" is "July to September quarter", "PAT" is "profit", "YoY" is "compared with a year earlier", "bps" is "hundredths of a percent".
 - No advice.
 
 Reply with JSON only: {"items":[{"id":0,"text":"..."}]}`, (x): x is { items: { id: number; text: string }[] } => Array.isArray(x?.items));
   for (const it of got?.value.items ?? []) {
     const m = list.find((x) => x.i === Number(it?.id))?.m;
     if (!m || typeof it.text !== "string" || it.text.length > 230 || it.text.length < 15) continue;
-    const from = m.sources.map((s) => s.title).join(" ");
+    const from = m.sources.map((s) => `${s.title} ${months(s.title)}`).join(" ");
+    // It may not name months the headlines did not.
+    if ((it.text.match(/\b(April to June|July to September|October to December|January to March)\b/gi) ?? []).some((q) => !from.toLowerCase().includes(q.toLowerCase()))) continue;
+    if (!keeps(it.text, m.sources[0].title, name)) continue;
     const extra = added(it.text, `${from} ${name} july august september october november december january february march april may june quarter year earlier compared profit company`);
-    if (numbersHold(it.text, from) && extra.length <= 1) { const tail = m.text.match(/(Profit for the quarter ended .*)$/)?.[1]; m.text = it.text.trim() + (tail && !/profit/i.test(it.text) ? ` ${tail}` : ""); }
+    if (numbersHold(it.text, from) && extra.length <= 1) { const tail = m.text.match(/(Profit for the quarter ended .*)$/)?.[1]; m.text = months(it.text.trim()) + (tail && !/profit/i.test(it.text) ? ` ${tail}` : ""); }
   }
   return !!got;
 }

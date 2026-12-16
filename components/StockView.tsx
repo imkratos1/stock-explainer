@@ -58,7 +58,7 @@ export function StockView({ symbol, name, others, go, calc, own: addOwn }: { sym
       <h2 id="part-news">Latest news</h2>
       {news.error && !news.data ? <Failed got={news} /> : !news.data ? <Loading say="Looking for news" /> : <>
         {news.data.wider.length > 0 && <ul className="wider">{news.data.wider.map((w) => <li key={w.id}><Arrow way={w.way} /><div><b>{w.kind}</b><span>{w.why}</span><a href={w.url} target="_blank" rel="noreferrer">{w.source}, {ago(w.date)}</a></div></li>)}</ul>}
-        {news.data.news.length ? <ul className="list">{news.data.news.map((n) => <li key={n.url}><a className="news" href={n.url} target="_blank" rel="noreferrer">{n.title}</a><p className="meta">{seen(n.title) && <b className="new">New</b>}{n.source}, {ago(n.date)}</p></li>)}</ul> : <p className="none">{news.data.newsOk ? "No news about the company itself in the last three weeks." : "News search is not answering right now. Try Refresh."}</p>}
+        {news.data.news.length ? <ul className="list">{news.data.news.map((n) => <li key={n.url}><a className="news" href={n.url} target="_blank" rel="noreferrer">{n.title}</a><p className="meta">{seen(n.title) && <b className="new">New</b>}{n.source}, {ago(n.date)}</p></li>)}</ul> : <p className="none">{news.data.newsOk ? "No news about the company itself in the last six weeks." : "News search is not answering right now. Try Refresh."}</p>}
       </>}
 
       <h2 id="part-past">Past news, major ones</h2>

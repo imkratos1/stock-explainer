@@ -27,6 +27,7 @@ export function useFeed() {
   useEffect(() => {
     const old = read<Feed | null>("last-feed", null);
     if (old?.events && old.quotes && Date.now() - Date.parse(old.checkedAt) < 7 * 86400000) { set(old); setSeen(marks(old)); }
+    else fetch("/api/radar?last").then((r) => (r.ok ? r.json() : null)).then((j: Feed | null) => { if (j?.events) set((now) => now ?? j); }, () => {});
     load();
     const back = () => { if (document.visibilityState === "visible" && Date.now() - at.current > 45_000) load(); };
     const t = setInterval(back, 120_000);

@@ -19,7 +19,7 @@ const INDEX: [string, Stock][] = STOCKS.flatMap((s) => [...new Set(keysOf(s))].m
 
 /** Stocks named anywhere in a sentence. Longest names win, so "hdfc life" is not "hdfc". */
 export function stocksIn(text: string): Stock[] {
-  let t = ` ${norm(text)} `;
+  let t = ` ${norm(text).replace(/\bself reliance\b/g, "")} `;
   const found: { at: number; s: Stock }[] = [];
   for (const [k, s] of [...INDEX].sort((a, b) => b[0].length - a[0].length)) {
     // Tickers that are also everyday words need the person to have typed them in capitals.

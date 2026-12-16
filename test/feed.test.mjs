@@ -6,8 +6,8 @@ import { byGoal, byMoney, byQty, num } from "../lib/calc.ts";
 import { DOES, GUIDE } from "../lib/companies.ts";
 import { PARTNERS } from "../lib/drivers.ts";
 import { INDUSTRIES } from "../lib/industries.ts";
-import { causes, legs, rateDates, results } from "../lib/story.ts";
-import { sectorsIn } from "../lib/resolve.ts";
+import { causes, keeps, legs, months, rateDates, results } from "../lib/story.ts";
+import { sectorsIn, stocksIn } from "../lib/resolve.ts";
 
 // Real headlines collected on the evening of 16 Dec 2026.
 const list = readFileSync(new URL("./data/heads-2026-12-16.tsv", import.meta.url), "utf8").trim().split("\n").map((l, i) => { const [d, source, title] = l.split("\t"); return { title, source, url: `u${i}`, date: `2026-${d}:00.000Z` }; });
@@ -89,4 +89,22 @@ test("dates ahead say how much they matter for this industry", () => {
   const it = rateDates(next, ["it"], GUIDE.it, NOW), rail = rateDates(next, ["rail"], GUIDE.rail, NOW);
   assert.equal(it[0].impact, "High"); assert.ok(it.some((x) => /H-1B/.test(x.what))); assert.equal(rail[0].impact, "Medium"); assert.equal(rail.find((x) => /Budget/.test(x.what)).impact, "High");
   assert.equal(rail.at(-1).what, "December quarter results due by this day");
+});
+
+// Mistakes found on the live site, 16 Dec 2026.
+test("the same word in another sense", () => {
+  assert.equal(readTitle("Canada, Mexico turn to Brazil as Trump’s trade war reshapes the Americas"), null);
+  assert.notEqual(readTitle("India's official gold imports fall 40% to $25 billion in seven months after import duty hike")?.key, "gold");
+  assert.ok(!stocksIn("India's Defence Strength Powering National Security through Self-Reliance").length);
+  assert.equal(stageOf("tariff", ["India, EU set to sign FTA", "India-EU FTA to come into force by June", "India, EU to sign free trade deal"]), "agreed");
+  assert.equal(stageOf("heat", ["El Nino may last until May: IMD warns of heatwaves"]), "talk");
+});
+test("quarters are named by their months, counted from April", () => {
+  assert.equal(months("Shares rally as Q3 profit soars 56%"), "Shares rally as October to December quarter profit soars 56%");
+  assert.equal(months("Q2 FY27 net profit down 18% YoY"), "July to September quarter net profit down 18% from a year earlier");
+});
+test("a rewrite that drops the reason is thrown away", () => {
+  const h = "Reliance shares fall 4% after Russian oil purchases come under US sanctions";
+  assert.ok(!keeps("Reliance Industries shares fell.", h, "Reliance Industries")); assert.ok(keeps("US sanctions hit its purchases of Russian oil.", h, "Reliance Industries"));
+  assert.ok(!keeps("SBI profit climbs.", "SBI shares jump 7% as Q3 profit climbs on strong loan growth and margins", "State Bank of India"));
 });

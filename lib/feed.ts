@@ -35,7 +35,7 @@ const NOISE = /\b(horoscope|wallpaper|recipe|cricket|ipl|bcci|spinner|movie|film
 // Another country's story: the same words, but not about India.
 const ELSEWHERE = /\b(pakistan\w*|sri lanka\w*|bangladesh\w*|nepal\w*|syria\w*|interbank|bank of england|vietnam\w*|indonesia'?s|nigeria\w*|dangote|uk (inflation|government)|australia'?s|ghana|kenya|philippines?|malaysia'?s)\b/i;
 const ELSEWHERE_SOURCE = /pakistan|urdu|business recorder|dawn|hiru|abb takk|investify|dhaka|somoy|sana\b|سانا|vietnam|nepal|lanka|iran international/i;
-const WEAK_SOURCE = /multibagg|scanx|kalkine|udaipur kiran|whalesbook|univest|livechennai|dailyhunt|trade brains|cmb news|biggo|literature|ascendants|crypto|openpress|flickonclick|unlisted|simply ?wall|stocktwits/i;
+const WEAK_SOURCE = /multibagg|scanx|kalkine|udaipur kiran|whalesbook|univest|livechennai|dailyhunt|trade brains|cmb news|biggo|literature|ascendants|crypto|openpress|flickonclick|unlisted|simply ?wall|stocktwits|marketsmojo|times bull|\bsahi\b/i;
 // Reading these often needs a subscription, so another publisher is linked first where there is one.
 const PAYWALL = /business standard|livemint|mint\b|wsj|wall street journal|bloomberg|reuters|financial times|the hindu|businessline|barron|economist|the ken|indian express|fortune\b(?! india)|nikkei|marketscreener/i;
 const TRUSTED = /economic times|\bet\b|moneycontrol|ndtv|cnbc|times of india|india today|business today|livemint|business standard|reuters|bloomberg|the hindu|businessline|ani news|pti|press information bureau|zee business|financial express|hindustan times|indian express|fortune india|upstox|rediff|tribune|news18|the week|firstpost|theprint|the wire|bbc|al jazeera|outlook|reserve bank|sebi|federal reserve|knn india|communications today|bigmint|chinimandi|news on air|et (retail|auto|government|bfsi|realty)/i;
@@ -71,7 +71,7 @@ export function readTitle(title: string): Read | null {
   }
   if (DEAL.test(title)) return null;
   for (const key of Object.keys(DRIVERS)) {
-    if (key === "tariff") continue;
+    if (key === "tariff" || WRONG[key]?.test(title)) continue;
     if (["rupee", "rbi", "inflation", "tax", "capex", "calls", "ai", "green", "sugar", "storm", "rain"].includes(key) && /\b(us|fed|china|uk|canada|japan)('s)? (inflation|cpi|prices|rates?)\b/i.test(title) && !INDIA.test(title)) continue;
     const up = shows(title, key, "up"), down = shows(title, key, "down");
     if ((key === "storm") && down) return INDIA.test(title) || /odisha|andhra|tamil|chennai|kerala|gujarat|bengal|mumbai|assam|himachal|uttarakhand/i.test(title) ? of(key, "down") : null;
@@ -83,18 +83,21 @@ export function readTitle(title: string): Read | null {
   return null;
 }
 
+// The right word in the wrong sense: a trade war is not a war, and gold imports are not the gold price.
+const WRONG: Record<string, RegExp> = { war: /\b(trade|price|tariff|bidding|talent|streaming|cola|quick commerce) wars?\b|war of words|tug of war|\b(wwii|world war)\b/i, gold: /\b(imports?|reserves?|etfs?|medal|loans?|smuggl\w*|seiz\w*)\b/i, oil: /\b(oil|crude)( oil)? imports?\b|palm oil|edible oil/i, rupee: /\bdigital rupee\b|e-rupee/i };
 const LIVE = new Set(["oil", "gold", "rupee", "rain", "storm", "war", "inflation", "heat", "illness", "chips"]);
 const TALK = /\b(may|might|could|plans? to|planning|possible|awaits?|propos\w*|consider\w*|likely|expected|mulls?|talks?|seeks?|urges?|recommends?|bets|projects?|fears?|draft)\b/i;
 const NOT_FINAL = /\b(interim|not settled|framework|joint statement|to sign|set to sign|to be signed|agreed|in principle|yet to|awaits?|fine print|strike)\b/i;
 export function stageOf(key: string, titles: string[]): Stage {
-  if (LIVE.has(key)) return "live";
   const share = (re: RegExp) => titles.filter((t) => re.test(t)).length / titles.length;
-  if (titles.some((t) => /\b(takes? effect|in(to)? force|kicks? in|from today|now in effect)\b/i.test(t))) return "done";
+  if (key === "heat" && share(TALK) + share(/\bwarns?\b/i) >= 0.5) return "talk";
+  if (LIVE.has(key)) return "live";
+  if (titles.filter((t) => /\b(takes?|comes?|came|enters?|entered|now|kicks?) (effect|in(to)?( force| effect)?)\b/i.test(t) && !/\b(to|may|will|would|could|before|when|until|expected)\b.{0,25}\b(effect|force)\b/i.test(t)).length / titles.length >= 0.2) return "done";
   if (key === "tariff" && titles.some((t) => DEAL.test(t))) return titles.some((t) => /\b(deal|pact|agreement|fta|cepa)\b/i.test(t)) && share(/\btalks?\b/i) < 0.5 ? (titles.some((t) => NOT_FINAL.test(t)) ? "agreed" : "done") : "talk";
   return share(TALK) >= 0.5 ? "talk" : "done";
 }
 
-const score = (n: News, newest: number) => (TRUSTED.test(n.source) ? 3 : 0) - (WEAK_SOURCE.test(n.source) ? 4 : 0) - (OPINION.test(n.title) ? 4 : 0) + (/\d/.test(n.title) ? 1 : 0) + (n.title.length > 40 && n.title.length < 115 ? 1 : 0) + (INDIA.test(n.title) ? 1 : 0) + (ACT.test(n.title) ? 1.5 : 0) + (CORE.test(n.title) ? 1.5 : 0) - (/\bshares?\b|\bstocks?\b|\bsensex\b/i.test(n.title) ? 1 : 0) - Math.min(3, (newest - Date.parse(n.date)) / (12 * 3600000));
+const score = (n: News, newest: number, key = "") => (TRUSTED.test(n.source) ? 3 : 0) - (WEAK_SOURCE.test(n.source) ? 4 : 0) - (OPINION.test(n.title) ? 4 : 0) - (/\b(may|might|could|likely)\b/i.test(n.title) ? 1.5 : 0) - (key !== "gold" && /\b(gold|silver|bitcoin|crypto\w*)\b/i.test(n.title) ? 5 : 0) + (/\d/.test(n.title) ? 1 : 0) + (n.title.length > 40 && n.title.length < 115 ? 1 : 0) + (INDIA.test(n.title) ? 1 : 0) + (ACT.test(n.title) ? 1.5 : 0) + (CORE.test(n.title) ? 1.5 : 0) - (/\bshares?\b|\bstocks?\b|\bsensex\b/i.test(n.title) ? 1 : 0) - Math.min(3, (newest - Date.parse(n.date)) / (12 * 3600000));
 export type Group = { read: Read; items: News[] };
 /** Reports of the same event, together. Where reports point both ways, the larger and newer side wins. */
 export function group(list: News[]): Group[] {
@@ -106,7 +109,7 @@ export function group(list: News[]): Group[] {
 }
 export function toEvent({ read, items }: Group): Event {
   const dates = items.map((n) => n.date).sort(), newest = Date.parse(dates.at(-1)!);
-  const ranked = [...items].sort((a, b) => score(b, newest) - score(a, newest));
+  const ranked = [...items].sort((a, b) => score(b, newest, read.key) - score(a, newest, read.key));
   const each = ranked.filter((n, i, a) => a.findIndex((x) => x.source === n.source) === i);
   const outlets = each.length, stage = stageOf(read.key, items.map((n) => n.title));
   const article = each.find((n) => !PAYWALL.test(n.source) && !WEAK_SOURCE.test(n.source) && !OPINION.test(n.title)) ?? each.find((n) => !PAYWALL.test(n.source)) ?? each[0];
@@ -118,9 +121,11 @@ export function toEvent({ read, items }: Group): Event {
   };
 }
 
+// Many small unrelated stories fall under these, so a high count means less.
+const BROAD = new Set(["capex", "defence", "green", "ai", "war", "heat"]);
 const HALF = 12 * 3600000;
 /** Widely reported and recent first. */
-export const weigh = (e: Event, now: number) => Math.log2(1 + e.outlets) * (e.stage === "talk" ? 0.75 : 1) * (e.id.startsWith("trade-") ? 1.35 : 1) * Math.pow(0.5, (now - Date.parse(e.latest)) / (2 * HALF)) + e.hits.filter((h) => h.strength === "strong").length * 0.3;
+export const weigh = (e: Event, now: number) => Math.log2(1 + e.outlets) * (e.stage === "talk" ? 0.75 : 1) * (e.id.startsWith("trade-") ? 1.35 : BROAD.has(e.key) ? 0.6 : 1) * Math.pow(0.5, (now - Date.parse(e.latest)) / (2 * HALF)) + e.hits.filter((h) => h.strength === "strong").length * 0.3;
 
 /** Average percent change of an industry from the last close before a moment until now. */
 export function since(prices: Map<string, Spark>, symbols: string[], from: number): number | null {
@@ -147,10 +152,11 @@ export function companyNews(list: News[], filings: Filing[] = []): CompanyNews[]
   for (const n of list) {
     const named = stocksIn(n.title).filter((s) => about(s)(n));
     if (!named.length || named.length > 2 || WEAK_SOURCE.test(n.source)) continue;
-    if (!(isEvent(n.title) || givesReason(n.title)) || /\b(q[1-4] results (today|date)|target|picks?|focus|brokerages?|record date reminder)\b/i.test(n.title) || /\?$/.test(n.title)) continue;
+    if (!(isEvent(n.title) || givesReason(n.title)) || /\b(q[1-4] results (today|date)|target|picks?|focus|brokerages?|record date reminder|intraday|open interest)\b|^(sensex|nifty|stocks? (radar|to)|taking stock)/i.test(n.title) || /\?$/.test(n.title)) continue;
     out.push({ symbol: named[0].symbol, name: named[0].name, title: clean(n.title), source: n.source, url: n.url, date: n.date });
   }
-  for (const f of filings) { const c = told(f); if (c && findStock(c.symbol)) out.push(c); }
+  // "An authority passed an order" with nothing more tells a reader nothing.
+  for (const f of filings) { const c = told(f); if (c && findStock(c.symbol) && !(c.way === "down" && /^[^:]+\.$|announcement under/i.test(c.title))) out.push(c); }
   return out.sort((a, b) => b.date.localeCompare(a.date)).filter((x, i, a) => a.findIndex((y) => y.symbol === x.symbol && (alike(y.title, x.title, 0.4) || y.filing)) === i)
     .filter((x, i, a) => a.slice(0, i).filter((y) => y.symbol === x.symbol).length < 2);
 }
@@ -178,10 +184,10 @@ const BUSINESS = /\b(rs\.?|₹|crore|lakh|billion|bn|million|rbi|sebi|gst|budget
 /** Everything else worth knowing, newest first, one line per story and not too much from one publisher. */
 export function moreNews(list: News[], used: Source[]): MoreNews[] {
   const out: News[] = [], per = new Map<string, number>();
-  const fit = list.filter((n) => INDIA_ISH.test(`${n.title} ${n.source}`) && BUSINESS.test(n.title) && TRUSTED.test(n.source) && !WEAK_SOURCE.test(n.source) && n.title.split(" ").length >= 6 && !/\?|^(how|why|what)\b|live updates?|\bopinion\b|editorial|\b(slams?|kharge|rahul gandhi)\b/i.test(n.title));
+  const fit = list.filter((n) => INDIA_ISH.test(`${n.title} ${n.source}`) && BUSINESS.test(n.title) && TRUSTED.test(n.source) && !WEAK_SOURCE.test(n.source) && n.title.split(" ").length >= 6 && !/\?|^(how|why|what)\b|live updates?|^(stocks? radar|taking stock|result of the)|\bauction\b|\bopinion\b|editorial|\b(slams?|kharge|rahul gandhi)\b/i.test(n.title));
   // Publishers that are free to open come before ones that may ask for a subscription.
   for (const n of [...fit].sort((a, b) => Number(PAYWALL.test(a.source)) - Number(PAYWALL.test(b.source)) || b.date.localeCompare(a.date))) {
-    if (out.length >= 24 || (per.get(n.source) ?? 0) >= 7 || used.some((u) => u.url === n.url || alike(u.title, n.title, 0.6)) || out.some((o) => alike(o.title, n.title, 0.5))) continue;
+    const daily = /\b(sensex|nifty)\b/i; if (out.length >= 24 || (daily.test(n.title) && out.filter((o) => daily.test(o.title)).length >= 2) || (per.get(n.source) ?? 0) >= 7 || used.some((u) => u.url === n.url || alike(u.title, n.title, 0.6)) || out.some((o) => alike(o.title, n.title, 0.5))) continue;
     per.set(n.source, (per.get(n.source) ?? 0) + 1); out.push(n);
   }
   return out.sort((a, b) => b.date.localeCompare(a.date)).map(({ title, source, url, date }) => ({ title: clean(title), source, url, date }));
@@ -216,7 +222,10 @@ export function feed(now = Date.now()): Promise<Feed> {
 }
 async function build(now: number): Promise<Feed> {
   const weekday = new Date(now + 5.5 * 3600000).getUTCDay(), days = weekday === 0 || weekday === 1 ? 3 : 2;
-  const [got, rules, filed] = await Promise.all([Promise.allSettled(TOPICS.map((q) => news(q, { days, limit: 30, keep: relevant }))), official(), orNull(todaysFilings())]);
+  const soon = <T,>(p: Promise<T>, ms: number, or: T) => Promise.race([p.catch(() => or), new Promise<T>((r) => setTimeout(() => r(or), ms))]);
+  let [got, rules, filed] = await Promise.all([Promise.allSettled(TOPICS.map((q) => news(q, { days, limit: 30, keep: relevant, quick: true }))), soon(official(), 2500, []), soon<Filing[] | null>(todaysFilings(), 2500, null)]);
+  // If the main news search is down, ask the second one for the main topics only: it allows few questions.
+  if (got.every((g) => g.status === "rejected")) got = await Promise.allSettled(TOPICS.slice(0, 8).map((q) => news(q, { days, limit: 30, keep: relevant })));
   if (got.every((g) => g.status === "rejected")) throw new Error("no headlines");
   const seen = new Set<string>();
   const list = [...rules, ...got.flatMap((g) => (g.status === "fulfilled" ? g.value : []))].filter((n) => { const k = `${n.source}|${norm(n.title).slice(0, 60)}`; return !seen.has(k) && !!seen.add(k); });
@@ -233,7 +242,7 @@ export async function assemble(list: News[], filings: Filing[], now: number, pri
   events = events.filter((e) => { const r = real[e.key]; return !r || r[0] == null || (Math.abs(r[0]) >= r[1] && (r[0] > 0) === (e.way === "up")); });
   for (const e of events) for (const h of e.hits) h.moved = since(got, tracked(h.who), Date.parse(e.first));
   events.sort((a, b) => weigh(b, now) - weigh(a, now));
-  events = events.slice(0, 14);
+  events = events.slice(0, 18);
   const quotes: Record<string, Quote> = {};
   for (const s of stocks) { const p = got.get(s); if (p) quotes[s] = { name: findStock(s)?.name ?? s.replace(/\.NS$/, ""), price: p.price, day: p.pct, week: back(p, 5) }; }
   // Companies whose price has moved most come first, then the newest news.
