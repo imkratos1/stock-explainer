@@ -2,7 +2,7 @@
 import { useState } from "react";
 import type { Choice } from "@/lib/resolve.ts";
 import type { Why } from "@/lib/explain.ts";
-import type { Facts, MoveRow, Period } from "@/lib/types.ts";
+import type { Facts, MoveRow, Period, Reason } from "@/lib/types.ts";
 import { day, pct, rupees, stamp } from "@/lib/text.ts";
 import { Details } from "./Details";
 import { Reasons } from "./Reasons";
@@ -50,12 +50,15 @@ export function StockView({ symbol, name, others, go }: { symbol: string; name: 
 function WhyList({ w, label }: { w: Why; label: Record<Period, string> }) {
   const periods = (["day", "week", "month", "year"] as Period[]).filter((p) => !w.none.includes(p));
   const missing = w.none.map((p) => (p === "day" ? label.day.toLowerCase() : p === "week" ? "the week" : p === "month" ? "the month" : "the year"));
+  const recent = w.filings.filter((f) => Date.parse(w.checkedAt) - Date.parse(f.date) < 9 * 86400000).slice(0, 3)
+    .map((f, i): Reason => ({ text: f.text, label: "CONFIRMED", sources: [{ id: `F${i}`, kind: "filing", title: f.text, source: "NSE filing", url: f.url, date: f.date }] }));
   return (
     <>
       {!w.newsOk && <p className="warn">News search is not answering, so reasons may be missing.</p>}
-      {!w.ai && w.reasons.length > 0 && <p className="small">The AI writer is not available right now. These are the filings and headlines themselves.</p>}
+      {!w.ai && w.reasons.length > 0 && <p className="small">The AI writer is not available right now. These are the headlines themselves.</p>}
       {periods.map((p) => <section key={p}><h4>{label[p]}</h4><Reasons list={w.reasons.filter((r) => r.period === p)} /></section>)}
       {missing.length > 0 && <p className="none" style={{ marginTop: "1rem" }}>No clear reason found for {missing.length === 4 ? "any of these moves" : missing.join(", ").replace(/, ([^,]*)$/, " or $1")}.</p>}
+      {recent.length > 0 && <><h4>What the company told the exchange</h4><Reasons list={recent} /></>}
       {!w.filingsOk && <p className="small">Official filings could not be checked this time.</p>}
       <p className="asof">Sources checked {stamp(w.checkedAt)}.</p>
     </>

@@ -16,10 +16,11 @@ Live at https://stock-explainer-sage.vercel.app. Open `/api/health` to see wheth
 
 ## How it stays honest
 - Prices and percentages are calculated. The AI never supplies a number.
+- A reason is shown only if a headline it cites gives that reason itself. If the AI's sentence adds anything, the headline is shown instead (`proven` in `lib/check.ts`).
 - `lib/check.ts` drops any AI line that cites nothing we fetched, uses a number we did not give it, gives advice, falls outside the period, or contradicts the direction of the move.
 - Labels: Confirmed (official filing), Reported (a news report gives the reason), Likely (our reading). "Confirmed" means the event is official, not that it caused the move.
 - Nothing found means "No clear reason found".
-- AI order: Gemini and Groq if their keys are set, then Vercel's AI service (no key, runs on free credit), then none. With none, filings and headlines still show.
+- AI order: Gemini and Groq if their keys are set, then none. With none, headlines that state a reason still show.
 
 ## Sources and limits
 | What | From | Limit |
@@ -36,7 +37,7 @@ A public version for professionals needs a licensed data supplier.
 ## Setup (done 16 Dec 2026)
 - GitHub repo `imkratos1/stock-explainer`, connected to Vercel (Hobby). A push to `main` updates the site.
 - `.github/workflows/filings.yml` saves filings to the `data` branch every half hour on weekdays.
-- Optional: `GEMINI_API_KEY` or `GROQ_API_KEY` in Vercel's settings, for more free AI answers.
+- `GROQ_API_KEY` is set in Vercel's settings. `GEMINI_API_KEY` is optional, as a second free AI.
 
 ## Update by hand
 - NIFTY 50 list in `lib/stocks.ts`: changes each March and September.

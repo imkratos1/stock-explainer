@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { vet, numbersHold, givesReason, asksMeaning, moverIn } from "../lib/check.ts";
+import { vet, numbersHold, givesReason, asksMeaning, asksAdvice, asksWhy, moverIn, proven, explains } from "../lib/check.ts";
 import { moveOver, scopeOf, startDay, rsi } from "../lib/moves.ts";
 import { fuzzy, stocksIn, sectorsIn } from "../lib/resolve.ts";
 import { parseFilings, parseEvents, nseDate, resultsDeadline } from "../lib/filings.ts";
@@ -37,7 +37,7 @@ test("a cause must fit the time of the move", () => {
 test("without AI only headlines that state a reason are used", () => {
   assert.ok(givesReason("Acme shares slip as crude rises"));
   assert.ok(!givesReason("Acme opens new office"));
-  assert.deepEqual(withoutAi(ev, windows).map((r) => r.text), ["Acme shares fall 2.31% as orders slow"]);
+  assert.deepEqual(withoutAi(ev, windows, () => ({})).map((r) => r.text), ["Acme shares fall 2.31% as orders slow"]);
 });
 
 const at = (d) => Date.parse(`${d}T09:15:00+05:30`) / 1000;
@@ -96,7 +96,7 @@ test("a reason must fit the direction of the move", () => {
   const d = [{ period: "day", text: "Orders slowed.", sources: ["N1"], stated: true }];
   assert.equal(vet(d, ev, given, { windows, moved: { day: 1.2 } }).length, 0);
   assert.equal(vet(d, ev, given, { windows, moved: { day: -2.31 } }).length, 1);
-  assert.equal(withoutAi(ev, windows, { day: 1, week: 1, month: 1, year: 1 }).length, 0);
+  assert.equal(withoutAi(ev, windows, () => ({ moved: 1 })).length, 0);
 });
 
 // Real headlines from the first live run, 16 Dec 2026.
@@ -132,4 +132,43 @@ test("second live run: teasers, circular reasons and other companies' news", () 
   assert.ok(!sbi(n("Vodafone Idea shares jump 3%, snap 5-day losing streak on SBI loan sanction report")));
   assert.ok(sbi(n("PNB, SBI, other PSU bank shares fall up to 4.5% as SC revises pension norms")));
   assert.ok(!usable({ title: "Reliance shares: Why Goldman Sachs sees 33% upside despite 15% crash", source: "P", url: "u", date: "" }));
+});
+
+// What the AI wrote on its first live run, 16 Dec 2026, against the headlines it cited.
+test("a reason survives only if its headline gives that reason", () => {
+  const opened = Date.parse("2026-12-16T09:00:00+05:30");
+  const r = (text, titles, date = "2026-12-16T08:00:00Z") => ({ text, label: "REPORTED", sources: [titles].flat().map((title, i) => ({ id: `N${i}`, kind: "news", title, source: "P", url: "u", date })) });
+  const bad = [
+    ["HDFC Bank HDFCBANK", 0.55, r("HDFC Bank rose after the company announced a new board member and an ESOP grant, which investors welcomed.", ["HDFC Bank Appoints Former World Bank CFO Anshula Kant and Two Others to Its Board", "HDFC Bank Limited Reports Grant of Equity Stock Options and Restricted Stock Units"])],
+    ["Nestle India", 2.03, r("Nestle India climbed after it reported strong Q3 earnings.", "Power Grid, Nestle, Tata Consumer Products Q3 Results Today — Earnings Estimates")],
+    ["Tata Steel", 1.41, r("Tata Steel shares edged up after the NCLT approved its merger with Neelachal Ispat.", "Tata Steel Gets NCLT Approval for Neelachal Ispat Merger, Shares Edge Lower")],
+    ["Max Healthcare", 0.92, r("Max Healthcare shares rose when the NCLT hearing on its Kalinga Hospital petition was adjourned.", "Max Healthcare Says NCLT Hearing in Kalinga Hospital Petitions Adjourned")],
+    ["TCS", -2, r("IT stocks fell because investors were selling after news that Accenture will report its results tomorrow.", "Accenture Q1 Results Tomorrow as Infosys, TCS and Other IT Stocks Face Selling Pressure")],
+    ["Sun Pharmaceutical Sun Pharma", 2.04, r("Sun Pharmaceutical rose after news of its deal with Organon, boosting its share price.", ["Sun Pharma market cap nears ₹5 trillion; stock hits new high, gains 2%", "Sun Pharma Completes Organon Deal, Enters Global Top 25"])],
+  ];
+  for (const [names, moved, x] of bad) assert.equal(proven(x, { names, moved, opened }), null, x.text);
+
+  const drought = "Drought Worries Sink PSU Banks 4% | Nifty, Sensex Slide 1% As IT Stocks Bleed | Closing Bell";
+  const good = proven(r("Drought worries hit PSU banks, pushing SBI down about 4%.", drought, "2026-12-16T10:39:59Z"), { names: "State Bank of India SBI", moved: -4.06, opened });
+  assert.equal(good.text, "Drought worries hit PSU banks, pushing SBI down about 4%.");
+  const duty = proven(r("A government export duty on fuel caused a drop in the share price.", "RIL share price tumbles 4%; govt's export duty on fuel spooks investors"), { names: "Reliance Industries RIL", moved: -19 });
+  assert.match(duty.text, /^A government export duty/);
+  // Words the headline does not contain: the headline is shown instead.
+  const padded = proven(r("Drought worries sank PSU banks on strong selling and weak investor confidence.", drought, "2026-12-16T10:39:59Z"), { names: "SBI", moved: -4, opened });
+  assert.equal(padded.text, drought);
+  // A source that does not support the sentence is not listed under it.
+  const two = proven(r("PSU bank stocks fell because of drought worries.", [drought, "Sensex plunges over 750 points, Nifty slips below 25,750 amid global market weakness"], "2026-12-16T10:39:59Z"), { names: "Nifty Sensex", moved: -0.9, opened });
+  assert.equal(two.sources.length, 1);
+});
+test("a report about yesterday's close is not a reason for today", () => {
+  const opened = Date.parse("2026-12-16T09:00:00+05:30");
+  const e = (title, date) => ({ id: "M1", kind: "news", title, source: "P", url: "u", date });
+  assert.ok(!explains(e("Stock markets end lower on elevated domestic inflation, weak global trends", "2026-12-16T04:34:21Z"), { moved: -0.9, opened }));
+  assert.ok(explains(e("Stock markets end lower on elevated domestic inflation, weak global trends", "2026-12-16T10:34:21Z"), { moved: -0.9, opened }));
+  assert.ok(explains(e("Sensex and Nifty Open Lower Amid Weak Global Cues", "2026-12-16T06:44:34Z"), { moved: -0.9, opened }));
+});
+test("advice and why questions are recognised", () => {
+  for (const q of ["should I buy Reliance?", "is it a good time to sell TCS", "kya Reliance khareedna chahiye", "क्या रिलायंस खरीदें"]) assert.ok(asksAdvice(q), q);
+  for (const q of ["why are FIIs selling", "what is a buyback", "compare HDFC Bank and ICICI Bank"]) assert.ok(!asksAdvice(q), q);
+  for (const q of ["why did SBI fall", "SBI ka share aaj kyun gira?"]) assert.ok(asksWhy(q), q);
 });
