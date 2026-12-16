@@ -5,6 +5,9 @@ import type { Why } from "@/lib/explain.ts";
 import type { Facts, MoveRow, Period, Reason } from "@/lib/types.ts";
 import { day, pct, rupees, stamp } from "@/lib/text.ts";
 import { Details } from "./Details";
+import type { Outlook } from "@/lib/outlook.ts";
+import { useHoldings } from "./holdings";
+import { OutlookBody } from "./OutlookView";
 import { Reasons } from "./Reasons";
 import { Plain } from "./terms";
 import { useGet, type Got } from "./useGet";
@@ -16,6 +19,8 @@ export const Failed = ({ got }: { got: Got<unknown> }) => <div className="warn" 
 export function StockView({ symbol, name, others, go }: { symbol: string; name: string; others: Choice[]; go: (q: Choice) => void }) {
   const facts = useGet<Facts>(`/api/stock?symbol=${encodeURIComponent(symbol)}`);
   const why = useGet<Why>(`/api/why?symbol=${encodeURIComponent(symbol)}`);
+  const ahead = useGet<Outlook>(`/api/outlook?symbol=${encodeURIComponent(symbol)}`);
+  const [held] = useHoldings(), own = held.find((h) => h.symbol === symbol);
   const [more, setMore] = useState(false);
   const f = facts.data;
   const sameDay = !!f && day(f.asOf) === day(Date.now());
@@ -34,30 +39,31 @@ export function StockView({ symbol, name, others, go }: { symbol: string; name: 
       )}
       {others.length > 0 && <p className="small">Not the one you meant? {others.map((o) => <span key={o.symbol}><button className="link" onClick={() => go(o)}>{o.name}</button>{" "}</span>)}</p>}
 
-      <h3>Why it moved</h3>
+      <h2 className="part">Why it moved</h2>
       {why.error ? <Failed got={why} /> : !why.data ? <p className="wait" role="status">Reading filings and news</p> : <WhyList w={why.data} label={label} />}
 
-      {f && <Compared rows={f.moves} name={f.name} sector={f.sectorName} label={label} />}
-
-      {why.data && <><h3>What to watch next</h3><ul className="next">{why.data.next.map((e) => <li key={e.date + e.what}><b>{day(e.date)}</b><Plain>{e.what}</Plain> <a className="small" href={e.url} target="_blank" rel="noreferrer">{e.source}</a></li>)}</ul></>}
+      <h2 className="part">What could happen next</h2>
+      {ahead.error ? <Failed got={ahead} /> : !ahead.data ? <p className="wait" role="status">Weighing the good and the bad</p> : <OutlookBody o={ahead.data} holding={own ? { avg: own.avg, qty: own.qty } : null} />}
 
       <button className="more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Hide details" : "Show chart and details"}</button>
-      {more && <Details symbol={symbol} />}
+      {more && <>{f && <Compared rows={f.moves} name={f.name} sector={f.sectorName} label={label} />}<Details symbol={symbol} /></>}
     </>
   );
 }
 
 function WhyList({ w, label }: { w: Why; label: Record<Period, string> }) {
   const periods = (["day", "week", "month", "year"] as Period[]).filter((p) => !w.none.includes(p));
-  const missing = w.none.map((p) => (p === "day" ? label.day.toLowerCase() : p === "week" ? "the week" : p === "month" ? "the month" : "the year"));
   const recent = w.filings.filter((f) => Date.parse(w.checkedAt) - Date.parse(f.date) < 9 * 86400000).slice(0, 3)
     .map((f, i): Reason => ({ text: f.text, label: "CONFIRMED", sources: [{ id: `F${i}`, kind: "filing", title: f.text, source: "NSE filing", url: f.url, date: f.date }] }));
   return (
     <>
       {!w.newsOk && <p className="warn">News search is not answering, so reasons may be missing.</p>}
       {!w.ai && w.reasons.length > 0 && <p className="small">The AI writer is not available right now. These are the headlines themselves.</p>}
-      {periods.map((p) => <section key={p}><h4>{label[p]}</h4><Reasons list={w.reasons.filter((r) => r.period === p)} /></section>)}
-      {missing.length > 0 && <p className="none" style={{ marginTop: "1rem" }}>No clear reason found for {missing.length === 4 ? "any of these moves" : missing.join(", ").replace(/, ([^,]*)$/, " or $1")}.</p>}
+      {!w.none.includes("day") && <section><h4>{label.day}</h4><Reasons list={w.reasons.filter((r) => r.period === "day")} /></section>}
+      {w.none.includes("day") && <section><h4>{label.day}</h4><p>No report gives a reason.{w.trading.length > 0 && " This is what the trading shows:"}</p></section>}
+      {w.trading.length > 0 && <ul className="dots">{w.trading.map((t) => <li key={t}>{t}</li>)}</ul>}
+      {w.around.length > 0 && <><h4>Also in the news</h4><p className="small">No report says these moved the price.</p><ul className="links">{w.around.map((e) => <li key={e.id}><a href={e.url} target="_blank" rel="noreferrer">{e.title}</a> <span className="small">{e.source}, {day(e.date)}</span></li>)}</ul></>}
+      {periods.filter((p) => p !== "day").map((p) => <section key={p}><h4>Over {p === "week" ? "the week" : p === "month" ? "the month" : "the year"}</h4><Reasons list={w.reasons.filter((r) => r.period === p)} /></section>)}
       {recent.length > 0 && <><h4>What the company told the exchange</h4><Reasons list={recent} /></>}
       {!w.filingsOk && <p className="small">Official filings could not be checked this time.</p>}
       <p className="asof">Sources checked {stamp(w.checkedAt)}.</p>

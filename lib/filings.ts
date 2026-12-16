@@ -74,6 +74,11 @@ async function saved<T>(path: string): Promise<T[]> {
   try { return await (await get(url, { revalidate: 900 })).json(); } catch { return []; }
 }
 
+export async function savedEvents(): Promise<Event[]> {
+  const [live, old] = await Promise.allSettled([todaysEvents(), saved<Event>("events.json")]);
+  return [...(live.status === "fulfilled" ? live.value : []), ...(old.status === "fulfilled" ? old.value : [])];
+}
+
 export async function filingsFor(symbol: string): Promise<{ list: Filing[]; ok: boolean }> {
   if (!symbol.endsWith(".NS")) return { list: [], ok: false };
   const ticker = symbol.slice(0, -3);
@@ -98,9 +103,8 @@ export function resultsDeadline(now = new Date()): Upcoming {
 
 export async function upcoming(name: string, filings: Filing[]): Promise<Upcoming[]> {
   const now = Date.now() - 86400000;
-  const [live, old] = await Promise.allSettled([todaysEvents(), saved<Event>("events.json")]);
   const key = coreName(name);
-  const own = [...(live.status === "fulfilled" ? live.value : []), ...(old.status === "fulfilled" ? old.value : [])].filter((e) => coreName(e.name) === key);
+  const own = (await savedEvents()).filter((e) => coreName(e.name) === key);
   for (const f of filings) {
     const d = f.text.match(/meeting (?:is |to be |will be )?(?:held|scheduled)(?: to be held)? on (\d{1,2}-[A-Za-z]{3}-\d{4})/i)?.[1];
     const date = d && nseDate(d);

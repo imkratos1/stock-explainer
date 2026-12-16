@@ -131,3 +131,7 @@ export function once(list: Reason[]): Reason[] {
 /** "Should I buy?" gets facts and a plain statement that this site does not advise. */
 export const asksAdvice = (q: string) => /\bshould (i|we)\b|\b(buy|sell|hold) or\b|\b(good|right|best|safe) (time )?to (buy|sell|invest|hold)\b|\b(kh?areed|kh?arid|bech)\w*\b|\bl(ena|ene|e lu|u)\b.*\b(chahiye|kya)\b|खरीद|बेच/i.test(q);
 export const asksWhy = (q: string) => /\b(why|reason|kyu|kyun|kyon|what (happened|caused|made|moved))\b|क्यों|क्यूं/i.test(q);
+
+/** A headline about an event, not just about the share price going up or down. */
+export const isEvent = (title: string) => !MOVED.test(title) && !TEASER.test(title) && !/\b(share price|stock price|shares? (today|live)|52-week|technical|stocks to|q[1-4] results (today|date|preview)|live updates?|estimates?)\b/i.test(title);
+export const asksAhead = (q: string) => /\b(will|could|may|happen next|going to|hold|holding|worth|future|coming (days?|weeks?|months?)|next (week|month|year|few)|recover|long[- ]term|short[- ]term|outlook|prospects?|exit|book (my )?profit|average (up|down)|invest|buy|sell|aage|badhega|girega|rakhu|rakhna)\b|\bshould (i|we)\b|आगे|रख/i.test(q);

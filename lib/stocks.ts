@@ -121,6 +121,56 @@ MUTHOOTFIN|Muthoot Finance|muthoot|fin|
 PERSISTENT|Persistent Systems|persistent|it|
 COFORGE|Coforge||it|
 MPHASIS|Mphasis||it|
+LTM|LTIMindtree|ltimindtree,mindtree|it|
+AARTIIND|Aarti Industries|aarti||
+ABB|ABB India|abb||
+ACC|ACC|acc cement|infra|
+AMBUJACEM|Ambuja Cements|ambuja|infra|
+APEX|Apex Frozen Foods|apex frozen||
+APOLLOTYRE|Apollo Tyres|apollo tyre|auto|
+AVANTIFEED|Avanti Feeds|avanti||
+BALRAMCHIN|Balrampur Chini Mills|balrampur|fmcg|
+BDL|Bharat Dynamics|bharat dynamics||
+BERGEPAINT|Berger Paints|berger||
+BHARATFORG|Bharat Forge||auto|
+BLUESTARCO|Blue Star|bluestar||
+BOSCHLTD|Bosch|bosch india|auto|
+CEATLTD|CEAT|ceat tyres|auto|
+CHAMBLFERT|Chambal Fertilisers|chambal||
+COROMANDEL|Coromandel International|coromandel||
+CUMMINSIND|Cummins India|cummins||
+DALMIASUG|Dalmia Bharat Sugar|dalmia sugar|fmcg|
+DEEPAKNTR|Deepak Nitrite|deepak nitrate||
+EIHOTEL|EIH|oberoi hotels||
+ESCORTS|Escorts Kubota|escorts|auto|
+FORTIS|Fortis Healthcare|fortis||
+GOKEX|Gokaldas Exports|gokaldas||
+ICICIGI|ICICI Lombard|icici lombard general insurance|fin|
+INDHOTEL|Indian Hotels|taj hotels,indian hotels company||
+INDIANB|Indian Bank||psubank|
+INOXWIND|Inox Wind|inox||
+IRCON|Ircon International|||
+JSWENERGY|JSW Energy||energy|
+KALYANKJIL|Kalyan Jewellers|kalyan||
+KANSAINER|Kansai Nerolac|nerolac||
+KIRLOSENG|Kirloskar Oil Engines|kirloskar,koel,kirloskar oil,kirloskar engines||
+KPRMILL|KPR Mill|kpr||
+M&MFIN|Mahindra Finance|mahindra and mahindra financial|fin|
+MANAPPURAM|Manappuram Finance||fin|
+MAZDOCK|Mazagon Dock|mazagon,mazagon dock shipbuilders||
+MRF|MRF|mrf tyres|auto|
+OBEROIRLTY|Oberoi Realty|oberoi|realty|
+OIL|Oil India||energy|
+PARADEEP|Paradeep Phosphates|paradeep||
+SHREECEM|Shree Cement||infra|
+SIEMENS|Siemens|siemens india||
+SONACOMS|Sona BLW|sona comstar|auto|
+SRF|SRF|||
+TITAGARH|Titagarh Rail Systems|titagarh||
+TRIVENI|Triveni Engineering|triveni|fmcg|
+VOLTAS|Voltas|||
+WAAREEENER|Waaree Energies|waaree||
+WELSPUNLIV|Welspun Living|welspun||
 `;
 
 export const STOCKS: Stock[] = RAW.trim().split("\n").map((line) => {

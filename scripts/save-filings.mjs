@@ -8,6 +8,8 @@ const read = (f) => readFile(f, "utf8").then(JSON.parse).catch((e) => { if (e.co
 const res = await fetch(`${site.replace(/\/$/, "")}/api/filings`);
 if (!res.ok) throw new Error(`The app answered ${res.status}`);
 const { filings, events } = await res.json();
+// The same visit also scans the news and sends any alerts.
+await fetch(`${site.replace(/\/$/, "")}/api/scan`).then(async (r) => console.log("scan", r.status, (await r.text()).slice(0, 300)), (e) => console.warn("scan failed:", e.message));
 await mkdir(`${dir}/filings`, { recursive: true });
 
 const bySymbol = Map.groupBy(filings, (f) => f.symbol);

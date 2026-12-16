@@ -3,17 +3,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Choice, Route } from "@/lib/resolve.ts";
 import { AnswerView } from "@/components/AnswerView";
 import { MarketView } from "@/components/MarketView";
+import { MineView } from "@/components/MineView";
+import { RadarView } from "@/components/RadarView";
 import { StockView } from "@/components/StockView";
 import { Explainer } from "@/components/terms";
 import { post } from "@/components/useGet";
 
 type Entry = { id: number; q: string; route: Route; before: string };
 const MARKET = "What moved the market today?";
+type Tab = "radar" | "mine" | "ask";
+const TABS: [Tab, string][] = [["radar", "Radar"], ["mine", "My stocks"], ["ask", "Ask"]];
+const TRY = ["If oil gets costlier, who gains?", "What could happen to bank stocks?", "Is Reliance worth holding?"];
 const FIRST: Choice[] = [{ symbol: "RELIANCE.NS", name: "Reliance Industries" }, { symbol: "HDFCBANK.NS", name: "HDFC Bank" }, { symbol: "TCS.NS", name: "Tata Consultancy Services" }];
 const KEY = "recent-stocks";
 const recent = (): Choice[] => { try { return JSON.parse(localStorage.getItem(KEY) ?? "[]"); } catch { return []; } };
 
 export default function Page() {
+  const [tab, setTab] = useState<Tab>("radar"), [focus, setFocus] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -25,6 +31,7 @@ export default function Page() {
   const show = useCallback((q: string, route: Route, fresh = false) => {
     setNote("");
     setText("");
+    setTab("ask");
     (document.activeElement as HTMLElement | null)?.blur();
     // A new stock starts a clean page; a follow-up question goes underneath.
     setEntries((old) => [...(fresh || route.type !== "question" ? [] : old.slice(-5)), { id: ++id.current, q, route, before: old.at(-1)?.q ?? "" }]);
@@ -51,7 +58,13 @@ export default function Page() {
 
   useEffect(() => {
     setMine(recent());
-    const open = () => { const q = new URLSearchParams(location.search).get("q"); if (q) ask(q, undefined, false); else setEntries([]); };
+    const open = () => {
+      const p = new URLSearchParams(location.search), q = p.get("q"), t = p.get("t");
+      setFocus(p.get("e"));
+      if (q) { setTab("ask"); return void ask(q, undefined, false); }
+      setEntries([]);
+      setTab(t === "mine" || t === "ask" ? t : "radar");
+    };
     open();
     addEventListener("popstate", open);
     return () => removeEventListener("popstate", open);
@@ -64,23 +77,22 @@ export default function Page() {
       <button disabled={busy}>{busy ? "Wait" : "Ask"}</button>
     </form>
   );
+  const pick = (t: Tab) => { setNote(""); setEntries([]); setFocus(null); setTab(t); history.pushState(null, "", t === "radar" ? "/" : `/?t=${t}`); scrollTo(0, 0); };
   const told = <p role="status">{note}</p>;
 
-  if (!entries.length) return (
-    <main className="page home">
-      <h1>Why did it move?</h1>
-      <p>Type a stock to see what its price did and why. Or ask any question about the market.</p>
-      {box("Stock name or question")}
-      {note && <div className="warn">{told}</div>}
-      <button className="today" onClick={() => ask(MARKET)}>{MARKET}</button>
-      <div className="picks"><span>{mine.length ? "Your recent stocks" : "Or try one of these"}</span>{(mine.length ? mine : FIRST).map((c) => <button key={c.symbol} className="link" onClick={() => go(c)}>{c.name}</button>)}</div>
-    </main>
-  );
   return (
     <Explainer>
       <main className="page">
-        <div className="top"><button className="link" onClick={() => { history.pushState(null, "", "/"); setEntries([]); }}>Home</button><span className="small" style={{ alignSelf: "center" }}>Explains moves. Not advice.</span></div>
-        {entries.map((e, i) => (
+        {tab === "radar" && <RadarView go={go} market={() => ask(MARKET)} focus={focus} />}
+        {tab === "mine" && <MineView go={go} />}
+        {tab === "ask" && !entries.length && (
+          <>
+            <header className="head"><h1>Ask</h1><p>Type a stock, or ask anything in your own words.</p></header>
+            <div className="picks"><span>For example</span>{TRY.map((t) => <button key={t} className="try" onClick={() => ask(t)}>{t}</button>)}</div>
+            <div className="picks"><span>{mine.length ? "You looked at" : "Or look at a stock"}</span>{(mine.length ? mine : FIRST).map((c) => <button key={c.symbol} className="link" onClick={() => go(c)}>{c.name}</button>)}</div>
+          </>
+        )}
+        {tab === "ask" && entries.map((e, i) => (
           <section className="entry" key={e.id} ref={i === entries.length - 1 && i > 0 ? end : undefined}>
             {e.route.type === "stock" && <StockView {...e.route} go={go} />}
             {e.route.type === "market" && <MarketView go={go} />}
@@ -88,7 +100,10 @@ export default function Page() {
           </section>
         ))}
       </main>
-      <div className="dock">{note && <div className="warn" style={{ margin: "0 auto .75rem", maxWidth: "41.75rem" }}>{told}</div>}{box("Ask more, or type a stock")}</div>
+      <div className="dock">
+        {tab === "ask" && <div className="ask">{note && <div className="warn">{told}</div>}{box(entries.length ? "Ask more, or type a stock" : "Stock name or question")}</div>}
+        <nav className="tabs" aria-label="Main">{TABS.map(([t, name]) => <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => pick(t)}>{name}</button>)}</nav>
+      </div>
     </Explainer>
   );
 }

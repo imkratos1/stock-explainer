@@ -1,7 +1,18 @@
-# Why did it move?
+# Market Radar (was "Why did it move?")
 
-One box. Type an Indian stock, or ask a question, and see what happened and why, with a dated source on every reason.
-It explains moves. It does not give tips, price targets or predictions.
+Shows what is happening, which Indian shares it may move, and why prices moved. Three screens: Radar, My stocks, Ask.
+It gives both sides and never says buy, sell or hold. Live at https://stock-explainer-sage.vercel.app.
+
+## How Radar works
+- `lib/drivers.ts` is the rulebook: for each kind of event, who gains, who loses and why. It is hand-written. The AI may say which rule an event matches, but cannot change who gains or loses.
+- `lib/radar.ts` scans about 20 news searches, groups them into events, measures how far each industry has already moved, and rates the signal by number of outlets and whether it has happened.
+- An AI reading is kept only if the headlines show that event going that way. Oil, gold and rupee readings are also checked against the actual price.
+- Every strong or medium call is scored after five trading days against the NIFTY 50, from the first close after the call. Moves under 0.5% count as no clear move.
+- `scripts/save-filings.mjs` (GitHub job, about every half hour) calls `/api/scan`, which scans and sends alerts. Vercel also calls it once after the market closes. GitHub's schedule can run late.
+
+## Private storage
+Vercel Blob store `stock-explainer-blob` (free, stops rather than charges): `radar.json`, `phones.json` (alert addresses and company names only), `push-keys.json` (made by the server).
+Share counts and buying prices stay in the browser and are never sent, unless someone types them into a question.
 
 ## Status, 15 Dec 2026
 Live at https://stock-explainer-sage.vercel.app. Open `/api/health` to see whether prices, news, filings and each AI model answer.

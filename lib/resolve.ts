@@ -12,7 +12,7 @@ export type Route =
 
 const FILLER = /\b(share|shares|stock|stocks|price|prices|nse|bse|ltd|limited|today|please|show|me|about|the|of)\b/g;
 const QUESTION = /\?|^(why|what|whats|how|when|which|who|where|is|are|was|did|does|do|can|could|should|will|tell|explain|compare|give|list|kya|kyu|kyun|kyon|kaise|kab|kaun)\b|\b(vs|versus|compare|compared|kyu|kyun|kyon|kya|kaise|better)\b|[ऀ-ॿ]/i;
-const STOPWORDS = new Set("why what whats how when which who where is are was were did does do can could should will tell explain compare give list me the a an of in on at to for and or vs versus with from by today yesterday this last week month year now share shares stock stocks price market fall fell falling falls drop dropped down up rise rose rising move moved moving going gain gained crash crashed surge surged jump jumped buy sell hold good bad better between between happen happened happening reason reasons it its be been so much many results result news about india indian please there any has have had not nifty sensex rupee crude oil gold rbi sebi fii dii fed budget sector sectors company companies kya kyu kyun kyon hai ka ki ke aaj gira mean means meaning dividend ratio bonus split ipo mutual fund funds sip inflation interest rate rates tax profit loss quarter".split(" "));
+const STOPWORDS = new Set("why what whats how when which who where is are was were did does do can could should will tell explain compare give list me the a an of in on at to for and or vs versus with from by today yesterday this last week month year now share shares stock stocks price market fall fell falling falls drop dropped down up rise rose rising move moved moving going gain gained crash crashed surge surged jump jumped buy sell hold good bad better between between happen happened happening reason reasons it its be been so much many results result news about india indian please there any has have had not nifty sensex rupee crude oil gold rbi sebi fii dii fed budget sector sectors company companies kya kyu kyun kyon hai ka ki ke aaj gira mean means meaning dividend ratio bonus split ipo mutual fund funds sip inflation interest rate rates tax profit loss quarter my avg average holding holdings worth own owned bought increase increased decrease decreased coming days weeks months go going due something someone anything government govt policy influence global world trade deal war effect impact affect or not still recover future long term short exit book qty quantity rs rupees think advice suggest safe risk risky if who gains gain loses benefit benefits next few aage badhega girega rakhu".split(" "));
 
 const keysOf = (s: Stock) => [s.symbol.replace(/\.NS$/, ""), s.name, ...s.aliases].map(norm);
 const INDEX: [string, Stock][] = STOCKS.flatMap((s) => [...new Set(keysOf(s))].map((k): [string, Stock] => [k, s]));
@@ -23,7 +23,7 @@ export function stocksIn(text: string): Stock[] {
   const found: { at: number; s: Stock }[] = [];
   for (const [k, s] of [...INDEX].sort((a, b) => b[0].length - a[0].length)) {
     // Tickers that are also everyday words need the person to have typed them in capitals.
-    if (["it", "idea", "hero", "titan", "trent", "vi", "lt", "bse", "bel", "hal", "sail", "max", "bob", "apollo"].includes(k) && k.length < 5 && !new RegExp(`\\b${k.toUpperCase()}\\b`).test(text)) continue;
+    if (["it", "idea", "hero", "titan", "trent", "vi", "lt", "bse", "bel", "hal", "sail", "max", "bob", "apollo", "oil", "acc", "apex", "eih", "inox"].includes(k) && k.length < 5 && !new RegExp(`\\b${k.toUpperCase()}\\b`).test(text)) continue;
     const at = t.indexOf(` ${k} `);
     if (at < 0) continue;
     if (!found.some((f) => f.s === s)) found.push({ at, s });
@@ -89,7 +89,7 @@ export async function resolve(q: string, context?: string): Promise<Route> {
 
   let symbols = inText.map((s) => s.symbol);
   if (!symbols.length && !sectors.length) {
-    const left = plain.split(" ").filter((w) => !STOPWORDS.has(w) && w.length > 2);
+    const left = plain.split(" ").filter((w) => !STOPWORDS.has(w) && w.length > 2 && !/^\d/.test(w));
     if (left.length && left.length <= 3) {
       const near = fuzzy(left.join(" "))[0];
       const hit = near && near.off <= 1 ? near.stock : (await safeSearch(left.join(" "))).find((h) => left.every((w) => resembles(w, h)));

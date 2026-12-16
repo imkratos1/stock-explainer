@@ -1,4 +1,16 @@
 {
-  "regions": ["bom1"],
-  "git": { "deploymentEnabled": { "data": false } }
+  "regions": [
+    "bom1"
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "data": false
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/scan",
+      "schedule": "30 10 * * 1-5"
+    }
+  ]
 }

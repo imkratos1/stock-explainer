@@ -1,11 +1,16 @@
 import { askJson } from "./ai.ts";
-import { added, asksAdvice, asksMeaning, asksWhy, explains, givesReason, moverIn, once, proven, reasonParts, vet, type Case, type Draft } from "./check.ts";
+import { added, asksAdvice, asksAhead, asksMeaning, asksWhy, isEvent, explains, givesReason, moverIn, once, proven, reasonParts, vet, type Case, type Draft } from "./check.ts";
 import { FILINGS_PAGE, filingsFor, policyDates, todaysFilings, upcoming } from "./filings.ts";
 import { average, bigDays, moveOver, moveRows, rsi, scopeOf } from "./moves.ts";
 import { about, news, newsFrom, newsOn, newsQuery, type News } from "./news.ts";
 import { profile, sectorsIn } from "./resolve.ts";
 import { SECTORS, STOCKS } from "./stocks.ts";
 import { day, istDay, pct, rupees, stamp, upDown } from "./text.ts";
+import { whatIf, type Side } from "./drivers.ts";
+import { INDUSTRIES } from "./industries.ts";
+import { holdingIn, outlook, trading, type Outlook } from "./outlook.ts";
+import type { Event, Radar } from "./radar.ts";
+import { load as stored } from "./store.ts";
 import type { Evidence, Facts, Filing, Period, Reason, Scope, Series } from "./types.ts";
 import { fundamentals, quoteUrl, series, sparks } from "./yahoo.ts";
 
@@ -88,7 +93,7 @@ const RULES = `Rules you must follow:
 - No advice to buy, sell or hold. No price targets. No predictions or probabilities.
 - Write for someone who knows nothing about the stock market: short everyday words, one or two sentences per item, no jargon.`;
 
-export type Why = { reasons: Reason[]; none: Period[]; ai: boolean; filingsOk: boolean; newsOk: boolean; filings: Filing[]; next: Awaited<ReturnType<typeof upcoming>>; checkedAt: string };
+export type Why = { reasons: Reason[]; none: Period[]; /** Read from the day's trading, for when no report explains it. */ trading: string[]; /** News from the same days that nobody has tied to the price. */ around: Evidence[]; ai: boolean; filingsOk: boolean; newsOk: boolean; filings: Filing[]; next: Awaited<ReturnType<typeof upcoming>>; checkedAt: string };
 
 export async function why(symbol: string): Promise<Why> {
   const { stock, info, sec } = await load(symbol);
@@ -152,6 +157,7 @@ Reply with JSON only: {"reasons":[{"period":"day|week|month|year","text":"...","
 
   return {
     reasons, none: (["day", "week", "month", "year"] as Period[]).filter((p) => !reasons.some((r) => r.period === p)),
+    trading: trading(stock), around: evidence.filter((e) => e.id[0] === "N" && Date.parse(e.date) >= priceTime - 5 * DAY && isEvent(e.title) && !reasons.some((r) => r.sources.some((s) => s.url === e.url))).slice(0, 3),
     ai: !!answer, filingsOk: filed.ok, newsOk: own != null, filings: filed.list.slice(0, 12),
     next: await upcoming(stock.name, filed.list), checkedAt: new Date().toISOString(),
   };
@@ -313,22 +319,43 @@ Reply with JSON only: {"market":[{"text":"...","sources":["M1"],"stated":true}],
   };
 }
 
-const ADVICE_NOTE = "This site explains why prices moved. It does not tell anyone to buy or sell. Here are the facts.";
+const ADVICE_NOTE = "This app does not tell anyone to buy or sell. Here are the facts.";
+const FUTURE_NOTE = "Nobody can know this for certain. Here is what points each way, so you can decide.";
+const FROM_SECTOR: Record<string, string[]> = { it: ["it"], bank: ["bank", "psubank"], psubank: ["psubank"], fin: ["nbfc", "insurance", "goldloan"], auto: ["auto", "autoparts", "tyres", "tractors"], pharma: ["pharma", "hospitals"], fmcg: ["fmcg", "sugar"], metal: ["metal"], realty: ["realty", "cement"], energy: ["omc", "upstream", "power", "renew"], infra: ["capgoods", "cement", "rail"] };
 const PERIOD_WORDS: [RegExp, Period][] = [[/\b(week|hafte)\b/i, "week"], [/\b(month|mahine)\b/i, "month"], [/\b(year|saal)\b/i, "year"]];
 
 /** "Why did SBI fall today?" asked in the question box gets the same checked reasons as the SBI page. */
-async function whyAnswer(q: string, symbol: string) {
+async function whyAnswer(q: string, symbol: string): Promise<Answer> {
   const [f, w] = await Promise.all([facts(symbol), why(symbol)]);
   const period = PERIOD_WORDS.find(([re]) => re.test(q))?.[1] ?? "day";
   const mine = w.reasons.filter((r) => r.period === period).map((r) => ({ ...r, period: undefined }));
   const m = f.moves.find((x) => x.period === period)?.stock;
   const first = period === "day" ? `${f.summary} ${f.verdict}` : m ? `${f.name} ${upDown(m.pct)} over the last ${period}, and is at ${rupees(f.price)}.` : f.summary;
   const price: Evidence = { id: "P1", kind: "data", title: first, source: "Yahoo Finance prices", url: f.priceUrl, date: f.asOf };
-  const points: Reason[] = [{ text: mine.length ? first : `${first} We found no report that gives a clear reason.`, label: "DATA", sources: [price] }, ...mine];
-  return { note: null as string | null, points, ai: w.ai, checkedAt: w.checkedAt, facts: [] as Evidence[], headlines: [] as Evidence[] };
+  const points: Reason[] = [{ text: first, label: "DATA", sources: [price] }, ...mine];
+  if (!mine.length) points.push({ text: w.trading.length && period === "day" ? "No report gives a reason. This is what the trading itself shows:" : "No report gives a clear reason.", label: "DATA", sources: [price] });
+  if (period === "day") for (const t of w.trading.slice(0, 3)) points.push({ text: t, label: "DATA", sources: [price] });
+  for (const e of w.around.slice(0, 2)) points.push({ text: `Also in the news: ${e.title}. No report says this moved the price.`, label: "LIKELY", sources: [e] });
+  return { ...BLANK, points, ai: w.ai, checkedAt: w.checkedAt };
 }
+export type Answer = { note: string | null; points: Reason[]; ai: boolean; checkedAt: string; facts: Evidence[]; headlines: Evidence[]; outlook?: Outlook; holding?: { avg: number; qty: number | null } | null; rule?: { name: string; effects: (Side["effects"][number] & { name: string })[]; changes: string }; events?: Omit<Event, "told">[] };
+const BLANK: Answer = { note: null, points: [], ai: true, checkedAt: "", facts: [], headlines: [] };
 
-export async function answer(q: string, symbols: string[], sectors: string[], before: string) {
+export async function answer(q: string, symbols: string[], sectors: string[], before: string): Promise<Answer> {
+  const now = new Date().toISOString(), future = asksAhead(q) && !asksMeaning(q) && !(/^\s*(why|kyu|kyun|kyon)\b/i.test(q));
+  // "If oil rises, who gains?" comes straight from the rulebook.
+  const rule = symbols.length ? null : whatIf(q);
+  if (rule) return { ...BLANK, checkedAt: now, rule: { name: rule.side.name, changes: rule.side.changes, effects: rule.side.effects.map((e) => ({ ...e, name: INDUSTRIES[e.who].name })) } };
+  if (symbols.length === 1 && future) {
+    const o = await outlook(symbols[0]);
+    return { ...BLANK, note: FUTURE_NOTE, checkedAt: o.checkedAt, ai: o.ai, outlook: o, holding: holdingIn(q) };
+  }
+  if (!symbols.length && future) {
+    const all = (await orNull(stored<Radar>("radar.json")))?.value.events ?? [];
+    const keys = sectors.flatMap((k) => FROM_SECTOR[k] ?? []);
+    const events = all.filter((e) => !keys.length || e.hits.some((h) => keys.includes(h.who))).slice(0, 5);
+    if (events.length) return { ...BLANK, note: FUTURE_NOTE, checkedAt: now, events: events.map(({ told: _, ...e }) => e) };
+  }
   const advice = asksAdvice(q), wantsWhy = asksWhy(q) && !advice && !asksMeaning(q);
   if (wantsWhy && symbols.length === 1 && !sectors.length && !/[ऀ-ॿ]/.test(q) && !/\b(20\d\d|january|february|march|april|june|july|august|september|october|november|december)\b/i.test(q)) return whyAnswer(q, symbols[0]);
   const loaded = (await Promise.all(symbols.map((s) => orNull(Promise.all([facts(s), profile(s, s), filingsFor(s)]))))).flatMap((x) => (x ? [x] : []));
