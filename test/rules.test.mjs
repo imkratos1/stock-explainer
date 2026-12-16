@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { vet, numbersHold, givesReason, asksMeaning } from "../lib/check.ts";
+import { vet, numbersHold, givesReason, asksMeaning, moverIn } from "../lib/check.ts";
 import { moveOver, scopeOf, startDay, rsi } from "../lib/moves.ts";
 import { fuzzy, stocksIn, sectorsIn } from "../lib/resolve.ts";
 import { parseFilings, parseEvents, nseDate, resultsDeadline } from "../lib/filings.ts";
@@ -122,4 +122,14 @@ test("a chart day only gets headlines from that day that fit the move", () => {
   assert.ok(!fitsDay(n("TCS Share Price Rises 2.59% on AI Launch", "2026-10-15T07:00:00Z"), "2026-10-13", 6.79), "two days later");
   assert.ok(!fitsDay(n("TCS Share Price Extends Fall", "2026-06-03T07:00:00Z"), "2026-06-02", 6.51), "wrong direction");
   assert.ok(fitsDay(n("TCS shares plunge as IT stocks sell off", "2026-06-03T07:00:00Z"), "2026-06-03", -8.39));
+});
+
+test("second live run: teasers, circular reasons and other companies' news", () => {
+  for (const t of ["Union Bank, PNB, SBI, other PSU bank stocks drop up to 4% after record rally. Here’s why", "Market Update: Investors Lose Nearly Rs 6 Lakh Crore As Sensex Crashes 900 Points, Nifty Below 25,700",
+    "Why IT Stocks are up Today: Nifty IT Surges Nearly 3% in Early Trade as Infosys, Tech Mahindra, TCS, and HCL Tech Lead Gains"]) assert.ok(!givesReason(t), t);
+  for (const t of ["PNB, SBI, other PSU bank shares fall up to 4.5% as SC revises pension norms of retired govt bank officials", "RIL shares fall over 4% as windfall tax returns on fuel exports; ₹82,000 crore wiped off market value"]) assert.ok(givesReason(t), t);
+  const sbi = about(findStock("SBIN.NS")), n = (title) => ({ title: moverIn(title), source: "P", url: "u", date: "2026-12-15" });
+  assert.ok(!sbi(n("Vodafone Idea shares jump 3%, snap 5-day losing streak on SBI loan sanction report")));
+  assert.ok(sbi(n("PNB, SBI, other PSU bank shares fall up to 4.5% as SC revises pension norms")));
+  assert.ok(!usable({ title: "Reliance shares: Why Goldman Sachs sees 33% upside despite 15% crash", source: "P", url: "u", date: "" }));
 });

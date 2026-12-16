@@ -10,7 +10,7 @@ const decode = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").rep
 const tag = (x: string, n: string) => decode(x.match(new RegExp(`<${n}[^>]*>([\\s\\S]*?)</${n}>`, "i"))?.[1] ?? "");
 
 // Tips and price targets are opinions about the future, not reasons for a past move.
-const TIPS = /target price|price target|\btarget\b.*(₹|rs\.?)|stocks? to (buy|watch|sell)|\bbuy or sell\b|should you (buy|sell|invest)|multibagger|\bbuy,? (sell|hold)\b|top picks?|stock picks?|\bastro|\btgt\b|\bSL \d|fair value|analysts? (lift|cut|raise)|trade setup|hot stocks|technical (view|analysis)/i;
+const TIPS = /target price|price target|\btarget\b.*(₹|rs\.?)|stocks? to (buy|watch|sell)|\bbuy or sell\b|should you (buy|sell|invest)|multibagger|\bbuy,? (sell|hold)\b|top picks?|stock picks?|\bastro|\bupside\b|stock target|\btgt\b|\bSL \d|fair value|analysts? (lift|cut|raise)|trade setup|hot stocks|technical (view|analysis)/i;
 // Sites that publish machine-written or promotional market posts.
 const WEAK = /multibagg|univest|scanx|unlistedzone|simply ?wall|stocktwits|tradingview ideas/i;
 // "Tecsys (TSX:TCS)": the same letters, a different company.

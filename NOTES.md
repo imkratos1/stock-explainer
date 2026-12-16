@@ -4,8 +4,7 @@ One box. Type an Indian stock, or ask a question, and see what happened and why,
 It explains moves. It does not give tips, price targets or predictions.
 
 ## Status, 15 Dec 2026
-Built and tested here on simulated feeds that copy the real formats. NOT yet run on live data from Vercel.
-First thing to do after deploying: open `/api/health`. It shows whether prices, news and filings reach the server.
+Live at https://stock-explainer-sage.vercel.app. Open `/api/health` to see whether prices, news, filings and each AI model answer.
 
 ## Decisions
 - Small web app. No login. Dad adds it to his phone's home screen and opens it in one tap.
@@ -20,7 +19,7 @@ First thing to do after deploying: open `/api/health`. It shows whether prices, 
 - `lib/check.ts` drops any AI line that cites nothing we fetched, uses a number we did not give it, gives advice, falls outside the period, or contradicts the direction of the move.
 - Labels: Confirmed (official filing), Reported (a news report gives the reason), Likely (our reading). "Confirmed" means the event is official, not that it caused the move.
 - Nothing found means "No clear reason found".
-- AI order: Gemini (3 models), then Groq (2 models), then none. With none, filings and headlines still show.
+- AI order: Gemini and Groq if their keys are set, then Vercel's AI service (no key, runs on free credit), then none. With none, filings and headlines still show.
 
 ## Sources and limits
 | What | From | Limit |
@@ -34,10 +33,10 @@ First thing to do after deploying: open `/api/health`. It shows whether prices, 
 NSE's site terms ask for written permission to display its content. Keep this site unlisted and for family use.
 A public version for professionals needs a licensed data supplier.
 
-## Setup
-1. GitHub Desktop, signed in to Swoop's GitHub: add this folder, create the repository, publish it as public. It holds no secrets.
-2. Vercel, signed in with the same GitHub: import `stock-explainer`, add `GEMINI_API_KEY` and `GROQ_API_KEY`, deploy. Keys go into Vercel only, never into a chat or this folder.
-3. After the site works: add `.github/workflows/filings.yml` on GitHub, and the repository variable `SITE_URL` = the Vercel address. This starts saving filing history.
+## Setup (done 16 Dec 2026)
+- GitHub repo `imkratos1/stock-explainer`, connected to Vercel (Hobby). A push to `main` updates the site.
+- `.github/workflows/filings.yml` saves filings to the `data` branch every half hour on weekdays.
+- Optional: `GEMINI_API_KEY` or `GROQ_API_KEY` in Vercel's settings, for more free AI answers.
 
 ## Update by hand
 - NIFTY 50 list in `lib/stocks.ts`: changes each March and September.

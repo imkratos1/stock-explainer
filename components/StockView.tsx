@@ -53,7 +53,7 @@ function WhyList({ w, label }: { w: Why; label: Record<Period, string> }) {
   return (
     <>
       {!w.newsOk && <p className="warn">News search is not answering, so reasons may be missing.</p>}
-      {!w.ai && w.reasons.length > 0 && <p className="small">The AI writer is busy. These are the filings and headlines themselves.</p>}
+      {!w.ai && w.reasons.length > 0 && <p className="small">The AI writer is not available right now. These are the filings and headlines themselves.</p>}
       {periods.map((p) => <section key={p}><h4>{label[p]}</h4><Reasons list={w.reasons.filter((r) => r.period === p)} /></section>)}
       {missing.length > 0 && <p className="none" style={{ marginTop: "1rem" }}>No clear reason found for {missing.length === 4 ? "any of these moves" : missing.join(", ").replace(/, ([^,]*)$/, " or $1")}.</p>}
       {!w.filingsOk && <p className="small">Official filings could not be checked this time.</p>}

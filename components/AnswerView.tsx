@@ -16,7 +16,7 @@ export function AnswerView({ q, symbols, sectors, before }: { q: string; symbols
       <h2 className="say">{q}</h2>
       {!a ? <p className="wait" role="status">Looking this up</p> : a.points.length ? <Reasons list={a.points} /> : (
         <>
-          <p style={{ marginTop: "1rem" }}>{a.ai ? "We could not find a clear answer in the sources." : "The AI writer is busy, so here is what we found. Ask again in a minute for a written answer."}</p>
+          <p style={{ marginTop: "1rem" }}>{a.ai ? "We could not find a clear answer in the sources." : "The AI writer is not available right now, so here is what we found. Ask again in a minute for a written answer."}</p>
           {a.facts.length > 0 && <ul className="next">{a.facts.map((e) => <li key={e.id}><Plain>{e.title}</Plain> <span className="small"><Source e={e} /></span></li>)}</ul>}
           {a.headlines.length > 0 && <><h3>In the news</h3><ul className="next">{a.headlines.map((e) => <li key={e.id}><a href={e.url} target="_blank" rel="noreferrer">{e.title}</a> <span className="small">{e.source}, {day(e.date)}</span></li>)}</ul></>}
         </>

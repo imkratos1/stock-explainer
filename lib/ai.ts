@@ -30,19 +30,53 @@ const groq = (model: string): Try => ({
   },
 });
 
+/**
+ * Vercel's own AI service. A deployed site signs in with a token Vercel gives it,
+ * so there is no key to create or store. It runs on the account's free credit and
+ * refuses requests when that is used up.
+ */
+async function vercelToken(): Promise<string | null> {
+  try {
+    const { headers } = await import("next/headers.js");
+    return (await headers()).get("x-vercel-oidc-token") ?? process.env.VERCEL_OIDC_TOKEN ?? null;
+  } catch { return process.env.VERCEL_OIDC_TOKEN ?? null; }
+}
+const gateway = (model: string, token: string): Try => ({
+  name: `vercel ${model}`,
+  run: async (prompt, signal) => {
+    const res = await fetch("https://ai-gateway.vercel.sh/v1/chat/completions", {
+      method: "POST", signal, cache: "no-store",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature: 0.2, max_tokens: 4000 }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${(await res.text().catch(() => "")).slice(0, 220)}`);
+    return (await res.json())?.choices?.[0]?.message?.content ?? "";
+  },
+});
+const GATEWAY = ["openai/gpt-oss-120b", "deepseek/deepseek-v4.1-flash-1214", "google/gemini-3.5-flash-lite", "openai/gpt-oss-20b", "nvidia/nemotron-3.5-lightning-free"];
+
 const list = (env: string | undefined, fallback: string[]) => env?.split(",").map((s) => s.trim()).filter(Boolean) ?? fallback;
-function tries(): Try[] {
+async function tries(): Promise<Try[]> {
+  const token = await vercelToken();
   return [
     ...(process.env.GEMINI_API_KEY ? list(process.env.GEMINI_MODELS, ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]).map(gemini) : []),
     ...(process.env.GROQ_API_KEY ? list(process.env.GROQ_MODELS, ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]).map(groq) : []),
+    ...(token ? list(process.env.GATEWAY_MODELS, GATEWAY).map((m) => gateway(m, token)) : []),
   ];
 }
-export const aiConfigured = () => ({ gemini: !!process.env.GEMINI_API_KEY, groq: !!process.env.GROQ_API_KEY });
+/** Asks every model one tiny question and says what each answered. */
+export async function aiCheck() {
+  return Promise.all((await tries()).map(async (t) => {
+    const at = Date.now();
+    try { return { model: t.name, ok: /ok/i.test(await t.run('Reply with JSON only: {"ok":true}', AbortSignal.timeout(20000))), ms: Date.now() - at }; }
+    catch (e) { return { model: t.name, ok: false, says: e instanceof Error ? e.message : String(e), ms: Date.now() - at }; }
+  }));
+}
 
 const resting = new Map<string, number>();
 export async function askJson<T>(prompt: string, valid: (x: any) => x is T): Promise<{ value: T; model: string } | null> {
   const deadline = Date.now() + 38000;
-  for (const t of tries()) {
+  for (const t of await tries()) {
     if ((resting.get(t.name) ?? 0) > Date.now()) continue;
     const left = deadline - Date.now();
     if (left < 3000) break;

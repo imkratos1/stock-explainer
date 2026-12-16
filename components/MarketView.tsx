@@ -26,7 +26,7 @@ export function MarketView({ go }: { go: (c: Choice) => void }) {
       {m.stale && <p className="warn">{m.stale}</p>}
       <h3>Why</h3>
       {!m.newsOk && <p className="warn">News search is not answering, so reasons may be missing.</p>}
-      {!m.ai && m.reasons.length > 0 && <p className="small">The AI writer is busy. These are the headlines themselves.</p>}
+      {!m.ai && m.reasons.length > 0 && <p className="small">The AI writer is not available right now. These are the headlines themselves.</p>}
       {m.reasons.length ? <Reasons list={m.reasons} /> : <p className="none">No clear reason found.</p>}
       <Movers title="Rose the most" list={m.up} />
       <Movers title="Fell the most" list={m.down} />

@@ -1,5 +1,5 @@
 import { askJson } from "./ai.ts";
-import { asksMeaning, contradicts, givesReason, vet, type Draft } from "./check.ts";
+import { asksMeaning, contradicts, givesReason, moverIn, vet, type Draft } from "./check.ts";
 import { FILINGS_PAGE, filingsFor, policyDates, todaysFilings, upcoming } from "./filings.ts";
 import { average, bigDays, moveOver, moveRows, rsi, scopeOf } from "./moves.ts";
 import { about, news, newsFrom, newsOn, newsQuery, type News } from "./news.ts";
@@ -134,7 +134,7 @@ Reply with JSON only: {"reasons":[{"period":"day|week|month|year","text":"...","
     (x): x is { reasons: Draft[] } => Array.isArray(x?.reasons)) : null;
 
   let reasons = answer ? vet(answer.value.reasons, evidence, given, { windows, moved }) : [];
-  if (!answer) reasons = withoutAi(evidence, windows, moved);
+  if (!answer) reasons = withoutAi(evidence, windows, moved, isAbout);
   reasons = reasons.slice(0, 9);
 
   return {
@@ -145,10 +145,10 @@ Reply with JSON only: {"reasons":[{"period":"day|week|month|year","text":"...","
 }
 
 /** The fallback: filings as filed, and headlines that state a reason in their own words. */
-export function withoutAi(evidence: Evidence[], windows: Record<Period, [number, number]>, moved: Partial<Record<Period, number>> = {}): Reason[] {
+export function withoutAi(evidence: Evidence[], windows: Record<Period, [number, number]>, moved: Partial<Record<Period, number>> = {}, isAbout: (n: News) => boolean = () => true): Reason[] {
   const out: Reason[] = [];
   for (const e of evidence) {
-    if (e.kind === "data" || (e.kind === "news" && (e.id[0] === "M" || !givesReason(e.title)))) continue;
+    if (e.kind === "data" || (e.kind === "news" && (e.id[0] === "M" || !givesReason(e.title) || !isAbout({ ...e, title: moverIn(e.title) })))) continue;
     const t = Date.parse(e.date);
     const period = (["day", "week", "month", "year"] as Period[]).find((p) => t >= windows[p][0] && (e.kind === "news" || t <= windows[p][1]) && !contradicts(e, moved[p]));
     if (period && out.filter((r) => r.period === period).length < 3) out.push({ period, text: e.title, label: e.kind === "filing" ? "CONFIRMED" : "REPORTED", sources: [e] });
@@ -277,7 +277,7 @@ Reply with JSON only: {"market":[{"text":"...","sources":["M1"],"stated":true}],
     const i = picks.indexOf(p);
     const mine = [...perStock[i], ...general.filter((e) => e.kind === "news" && about(p.stock)({ ...e }))];
     const ai = answer ? vet(answer.value.stocks.filter((s) => s?.symbol === p.stock.symbol), mine, given)[0] : undefined;
-    const plain = !answer ? mine.find((e) => e.kind === "filing" || givesReason(e.title)) : undefined;
+    const plain = !answer ? mine.find((e) => e.kind === "filing" || (givesReason(e.title) && !contradicts({ ...e, id: "N" }, p.pct) && about(p.stock)({ ...e, title: moverIn(e.title) }))) : undefined;
     return { symbol: p.stock.symbol, name: p.stock.name, pct: p.pct, reason: ai ?? (plain ? { text: plain.title, label: plain.kind === "filing" ? "CONFIRMED" : "REPORTED", sources: [plain] } : null) };
   };
   return {

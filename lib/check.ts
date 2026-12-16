@@ -50,8 +50,8 @@ export function vet(drafts: unknown, evidence: Evidence[], given: string, opts: 
 const MOVED = /\b(fall|fell|falls|drop|drops|slip|slips|slide|slides|sink|sinks|decline|declines|plunge|plunges|tumble|tumbles|crash|crashes|surge|surges|jump|jumps|rise|rises|rose|gain|gains|rally|rallies|soar|soars|climb|climbs|zoom|zooms|up|down|lower|higher|red|green)\b/i;
 const CAUSE = /\b(as(?! of\b)|after|amid|following|due to|despite|on (?!(the )?(bourses|nse|bse|dalal|monday|tuesday|wednesday|thursday|friday|january|february|march|april|may|june|july|august|september|october|november|december|\d))|over (?!₹|rs\b|\d))\b/i;
 // Headlines that promise a reason without giving it, or only say that shares moved because shares moved.
-const TEASER = /\?|\bkey (reasons|factors)\b|\breasons (why|behind)\b|\bhere('?s| are| is)\b|\bcheck\b|\bexplained\b/i;
-const CIRCULAR = /\b(as|after)\b(?=[^;:]*$)[^;:]*\b(gains fade|early gains|morning gains|decline|selling pressure|(shares|stocks) (slide|fall|drop|gain|rise|decline|rally|trade|surge|jump))\s*$/i;
+const TEASER = /\?|^why\b|\bwhat(['’]s| is) driving\b|\bkey (reasons|factors)\b|\breasons (why|behind)\b|\bhere(['’]?s| are| is)\b|\bcheck\b|\bexplained\b/i;
+const CIRCULAR = /\bas (the )?(sensex|nifty|indices|markets?)\b[^,;:]*\b(crash|fall|drop|slip|tumble|sink|slide|rise|gain|surge|jump|rally|hit|snap)(e?s)?\b|\blead gains\s*$|\b(as|after)\b(?=[^;:]*$)[^;:]*\b(gains fade|selling grips d-street|drag|early gains|morning gains|decline|selling pressure|(shares|stocks) (slide|fall|drop|gain|rise|decline|rally|trade|surge|jump))\s*$/i;
 const DOWN = /\b(fall|fell|falls|falling|drops?|dropped|slips?|slides?|sinks?|declines?|plunges?|tumbles?|crash(es)?|down|lower|loses?|red)\b/i;
 const UP = /\b(surges?|jumps?|rises?|rose|rising|gains?|rally|rallies|soars?|climbs?|zooms?|up|higher|green)\b/i;
 /** A headline about this stock falling cannot explain a period in which it rose. */
@@ -68,3 +68,9 @@ export const givesReason = (title: string) => MOVED.test(title) && CAUSE.test(ti
 export const asksMeaning = (q: string) =>
   /\b(what (is|are|does|do)|whats|meaning|means?|explain|how (do|does|is|are)|kya (hota|hai|hain)|matlab)\b|मतलब|क्या (है|होता)/i.test(q) &&
   !/\b(why|today|yesterday|now|latest|current|this (week|month|year)|happen\w*|news|price|fell|fall|falling|rose|rise|rising|moved|moving|kyu|kyun|aaj)\b|आज|क्यों/i.test(q);
+
+/** "Vodafone Idea jumps after SBI sanctions loan" is not a reason for SBI's move: the company must come before the cause. */
+export function moverIn(title: string): string {
+  const m = title.match(CAUSE);
+  return m ? title.slice(0, m.index) : title;
+}
