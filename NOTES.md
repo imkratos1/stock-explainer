@@ -11,7 +11,7 @@ It gives both sides and never says buy, sell or hold. Live at https://stock-expl
 - `scripts/save-filings.mjs` (GitHub job, about every half hour) calls `/api/scan`, which scans and sends alerts. Vercel also calls it once after the market closes. GitHub's schedule can run late.
 
 ## Private storage
-Vercel Blob store `stock-explainer-blob` (free, stops rather than charges): `radar.json`, `phones.json` (alert addresses and company names only), `push-keys.json` (made by the server).
+Vercel Blob store `stock-explainer-blob` (free, stops rather than charges): `radar-2.json`, `phones.json` (alert addresses and company names only), `push-keys.json` (made by the server).
 Share counts and buying prices stay in the browser and are never sent, unless someone types them into a question.
 
 ## Status, 15 Dec 2026

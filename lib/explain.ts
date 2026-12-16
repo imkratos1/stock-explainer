@@ -9,7 +9,7 @@ import { day, istDay, pct, rupees, stamp, upDown } from "./text.ts";
 import { DRIVERS, whatIf, type Side } from "./drivers.ts";
 import { INDUSTRIES } from "./industries.ts";
 import { holdingIn, outlook, trading, type Outlook } from "./outlook.ts";
-import type { Event, Radar } from "./radar.ts";
+import { STATE, type Event, type Radar } from "./radar.ts";
 import { load as stored } from "./store.ts";
 import type { Evidence, Facts, Filing, Period, Reason, Scope, Series } from "./types.ts";
 import { fundamentals, quoteUrl, series, sparks } from "./yahoo.ts";
@@ -351,7 +351,7 @@ export async function answer(q: string, symbols: string[], sectors: string[], be
     return { ...BLANK, note: FUTURE_NOTE, checkedAt: o.checkedAt, ai: o.ai, outlook: o, holding: holdingIn(q) };
   }
   if (!symbols.length && (future || /\b(gains?|benefits?|loses?|hurt|affected|impact)\b/i.test(q) && !asksWhy(q) && !asksMeaning(q))) {
-    const all = (await orNull(stored<Radar>("radar.json")))?.value.events ?? [];
+    const all = (await orNull(stored<Radar>(STATE)))?.value.events ?? [];
     const keys = sectors.flatMap((k) => FROM_SECTOR[k] ?? []);
     // "Who gains from the EU trade deal?" wants that event, not the whole list.
     const named = Object.entries(DRIVERS).filter(([, d]) => d.about.test(q)).map(([k]) => k);

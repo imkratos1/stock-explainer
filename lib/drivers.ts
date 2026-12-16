@@ -88,7 +88,7 @@ export const DRIVERS: Record<string, Driver> = {
     down: { name: "Lower taxes for buyers", when: /\b(cuts?|lowers?|lowered|reduces?|relief|slash\w*|exempt\w*)\b/i, effects: [g("fmcg", "Goods get cheaper and people have more to spend."), g("auto", "Vehicles get cheaper."), g("electronics", "ACs and appliances get cheaper.")], changes: "The cut being smaller than people hope." },
   },
   capex: {
-    about: /\b(capex|infrastructure|highways?|railways?|metro|smart cit|public works|cabinet (approves|clears))\b/i,
+    about: /\b(capex|infrastructure|highways?|railways?|metro|smart cit|public works)\b/i,
     up: { name: "More government building work", when: /\b(approv\w*|clears?|boost\w*|raises?|higher|record|hikes?|sanction\w*|launch\w*|crore)\b/i, effects: [g("capgoods", "They win contracts to build."), g("cement", "Building uses cement."), g("rail", "Railway projects bring orders.")], changes: "Projects being delayed or money not being released." },
     down: { name: "Less government building work", when: /\b(cuts?|slash\w*|lower|delay\w*|slow\w*|reduces?|stall\w*)\b/i, effects: [l("capgoods", "Fewer contracts."), l("cement", "Less building."), l("rail", "Fewer railway orders.")], changes: "Spending picking up again." },
   },

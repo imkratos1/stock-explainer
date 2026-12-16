@@ -1,5 +1,5 @@
 import { askJson } from "./ai.ts";
-import { added, numbersHold } from "./check.ts";
+import { added, givesReason, numbersHold } from "./check.ts";
 import { DRIVERS, shows, spot, type Effect, type Source, type Way } from "./drivers.ts";
 import { policyDates, savedEvents, todaysFilings } from "./filings.ts";
 import { INDUSTRIES, industriesOf, tracked } from "./industries.ts";
@@ -11,6 +11,8 @@ import type { Upcoming } from "./types.ts";
 import { sparks, type Spark } from "./yahoo.ts";
 
 const DAY = 86400000;
+/** A new name starts the record afresh when the way calls are made has changed. */
+export const STATE = "radar-2.json";
 export type Level = "high" | "medium" | "low";
 export type Hit = Effect & { name: string; /** Percent moved since just before the news. */ moved: number | null; ruled: boolean };
 export type Event = { id: string; key: string; way: Way; title: string; kind: string; level: Level; stage: "happened" | "planned"; hits: Hit[]; changes: string; sources: Source[]; first: string; latest: string; untraded?: boolean; told?: boolean };
@@ -80,9 +82,9 @@ Reply with JSON only: {"events":[{"kind":"oil","way":"up","title":"...","ids":[1
     const title = said && said.length < 170 && numbersHold(said, all) && added(said, own.join(" ")).length <= 1 ? said : list[proof[0] - 1].title;
     const extra = key !== "other" ? [] : (Array.isArray(e.hits) ? e.hits : []).slice(0, 3).flatMap((h: any): Effect[] =>
       INDUSTRIES[h?.who] && (h.way === "up" || h.way === "down") && typeof h.why === "string" && h.why.length < 140 && !/\d|\b(buy|sell|should)\b/i.test(h.why) ? [{ who: h.who, way: h.way, why: h.why }] : []);
-    return key === "other" && !extra.length ? [] : [{ key, way, title, ids: proof, planned: e.planned === true || PLANNED.test(title), extra }];
+    return key === "other" && !extra.length ? [] : [{ key, way, title, ids: proof, planned: !["oil", "gold", "rupee"].includes(key) && (e.planned === true || proof.filter((i) => PLANNED.test(list[i - 1].title)).length * 2 > proof.length), extra }];
   });
-  return { found: merge([...found, ...plainRead(list).filter((p) => new Set(p.ids.map((i) => list[i - 1].source)).size >= 2 && !found.some((f) => f.key === p.key))]), ai: true };
+  return { found: merge([...found, ...plainRead(list).filter((p) => (new Set(p.ids.map((i) => list[i - 1].source)).size >= 2 || p.ids.some((i) => givesReason(list[i - 1].title))) && !found.some((f) => f.key === p.key))]), ai: true };
 }
 const PLANNED = /\b(may|might|could|plans?|planning|possible|awaits?|to sign|propos\w*|consider\w*|likely|expect\w*|mulls?|talks?|seeks?|demands?|urges?)\b/i;
 /** Without AI: group headlines the rulebook recognises. */
@@ -110,17 +112,27 @@ export function since(prices: Map<string, Spark>, symbols: string[], from: numbe
   return moves.length ? moves.reduce((a, b) => a + b, 0) / moves.length : null;
 }
 
-const COMPANY: [RegExp, Way | null][] = [
-  [/\b(tax|gst|customs|excise|assessment|demand notice|penalt\w*|show cause|fine of)\b/i, "down"],
-  [/\b(receipt|received|receives|bags?|bagged|awarded|wins?|secured|letter of (award|acceptance|intent)|work order|purchase order|order worth|contract)\b(?!.*\b(cancel|terminat))/i, "up"],
-  [/\b(default|insolvency|fraud|penalt\w*|show cause|demand notice|rating (downgrade|downgraded)|downgraded?|fire|shut ?down|suspension|import alert|warning letter|terminat\w*|cancell?ation)\b/i, "down"],
-  [/\b(usfda.*(approval|clears|nil|zero)|approval from|rating upgrade|upgraded|buy ?back|bonus)\b/i, "up"],
-  [/\b(resign\w*.*(chief executive|managing director|\bceo\b|\bcfo\b)|acquisition|merger|demerger)\b/i, null],
+type Filed = { symbol: string; name: string; text: string; subject: string; url: string; date: string };
+// NSE's own category for a filing decides what it is; guessing from loose words gets warnings and wins mixed up.
+const COMPANY: [RegExp, Way | null, string][] = [
+  [/bagging|receiving of orders/i, "up", "Won a new order"],
+  [/fraud|default|arrest/i, "down", "Told the exchange about a fraud, default or arrest"],
+  [/action\(?s?\)? .*orders? passed/i, "down", "An authority took action or passed an order against it"],
+  [/insolvency|winding up/i, "down", "Insolvency or winding-up news"],
+  [/strike|lockout|disruption|shut ?down/i, "down", "Work was disrupted"],
+  [/^buy ?back/i, "up", "Plans to buy back its own shares"],
+  [/^bonus/i, "up", "Plans to give bonus shares"],
+  [/amalgamation|merger|demerger|arrangement/i, null, "Merger or split news"],
+  [/^acquisition/i, null, "Is buying another company or a stake in one"],
 ];
-const EMPTY_TEXT = /^(update|updates|general updates?|acquisition|intimation|press release|disclosure|merger)\b.{0,60}$|intimation under regulation|has informed the exchange about general/i;
-export function companyNews(filings: { symbol: string; name: string; text: string; url: string; date: string }[]): CompanyNews[] {
-  return filings.filter((f) => f.text.length > 24 && !EMPTY_TEXT.test(f.text)).flatMap((f) => { const hit = COMPANY.find(([re]) => re.test(f.text)); return hit ? [{ symbol: `${f.symbol}.NS`, name: findStock(`${f.symbol}.NS`)?.name ?? f.name.replace(/\s+(Limited|Ltd\.?)$/i, ""), way: hit[1], text: f.text, url: f.url, date: f.date }] : []; })
-    .sort((a, b) => Number(!!findStock(b.symbol)) - Number(!!findStock(a.symbol)) || b.date.localeCompare(a.date))
+const BARE = /^(bagging|receiving|action|fraud|acquisition|update|updates|general updates?|amalgamation|buy ?back|bonus)\b.{0,60}$/i;
+export function companyNews(filings: Filed[]): CompanyNews[] {
+  return filings.flatMap((f) => {
+    const hit = COMPANY.find(([re]) => re.test(f.subject));
+    const known = findStock(`${f.symbol}.NS`), same = norm(f.name).replace(/ /g, "").slice(0, 3).toUpperCase() === f.symbol.slice(0, 3);
+    if (!hit || (!known && !same)) return [];
+    return [{ symbol: `${f.symbol}.NS`, name: known?.name ?? f.name.replace(/\s+(Limited|Ltd\.?)$/i, ""), way: hit[1], text: BARE.test(f.text) ? `${hit[2]}.` : `${hit[2]}: ${f.text}`, url: f.url, date: f.date }];
+  }).sort((a, b) => Number(!!findStock(b.symbol)) - Number(!!findStock(a.symbol)) || Number(b.way != null) - Number(a.way != null) || b.date.localeCompare(a.date))
     .filter((x, i, a) => a.findIndex((y) => y.symbol === x.symbol) === i).slice(0, 12);
 }
 
@@ -146,7 +158,7 @@ export function mark(calls: Call[], prices: Map<string, Spark>, now = Date.now()
 }
 
 export async function scan(force = false): Promise<Radar> {
-  const old = (await load<Radar>("radar.json", true))?.value ?? EMPTY;
+  const old = (await load<Radar>(STATE, true))?.value ?? EMPTY;
   const now = Date.now();
   if (!force && old.scannedAt && now - Date.parse(old.scannedAt) < 15 * 60000) return old;
   const [heads, filed] = await Promise.all([headlines(), todaysFilings().catch(() => null)]);
@@ -154,13 +166,16 @@ export async function scan(force = false): Promise<Radar> {
   const fresh = list.filter((n) => !old.seen.includes(n.url)).length;
   // The free AI has a daily limit, so it reads at most once an hour, and only when there is something new.
   const useAi = !old.aiAt || (fresh >= 4 && now - Date.parse(old.aiAt) > 55 * 60000) || (!old.ai && fresh > 0);
-  const { found, ai } = useAi ? await read(list) : { found: plainRead(list).filter((f) => f.ids.length >= 2), ai: old.ai };
+  const { found, ai } = useAi ? await read(list) : { found: plainRead(list).filter((f) => f.ids.length >= 2 || givesReason(list[f.ids[0] - 1].title)), ai: old.ai };
 
   const events: Event[] = old.events.filter((e) => now - Date.parse(e.latest) < 5 * DAY).map((e) => ({ ...e }));
   for (const f of found) {
     const sources = f.ids.map((i) => list[i - 1]).map(({ title, source, url, date }) => ({ title, source, url, date }));
     const same = events.find((e) => (f.key === "other" ? alike(e.title, f.title) : e.key === f.key && e.way === f.way));
     if (same) {
+      // Between AI readings only a near-copy of a headline already there counts as more proof.
+      if (!(useAi && ai) && !sources.some((x) => same.sources.some((y) => alike(y.title, x.title)))) continue;
+      if (!(useAi && ai)) sources.splice(0, sources.length, ...sources.filter((x) => same.sources.some((y) => alike(y.title, x.title))));
       same.sources = [...sources, ...same.sources].filter((s, i, a) => a.findIndex((x) => x.url === s.url || alike(x.title, s.title)) === i).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
       same.latest = same.sources[0].date;
       if (useAi && ai) { same.title = f.title; same.stage = f.planned ? "planned" : "happened"; }
@@ -195,7 +210,7 @@ export async function scan(force = false): Promise<Radar> {
 
   const radar: Radar = { scannedAt: new Date(now).toISOString(), ai, aiAt: useAi && ai ? new Date(now).toISOString() : old.aiAt, seen: list.map((n) => n.url).slice(0, 60), events: kept.slice(0, 10),
     company: companyNews(filed ?? []).length || filed ? companyNews(filed ?? []) : old.company, calls: calls.slice(-300), sent: old.sent.slice(-400) };
-  await save("radar.json", radar);
+  await save(STATE, radar);
   return radar;
 }
 
@@ -215,7 +230,7 @@ const pair = (xs: Effect[]) => ({ up: names(xs, "up"), down: names(xs, "down") }
 
 /** What the page shows. Alert bookkeeping stays on the server. */
 export async function view() {
-  let r = (await load<Radar>("radar.json"))?.value;
+  let r = (await load<Radar>(STATE))?.value;
   if (!r) r = await scan(true);
   return { scannedAt: r.scannedAt, ai: r.ai, events: r.events.map(({ told: _, ...e }) => e), company: r.company, score: score(r.calls), ahead: await ahead() };
 }

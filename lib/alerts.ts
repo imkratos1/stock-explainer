@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import * as webpush from "web-push";
-import { industriesOf, touching, type Radar } from "./radar.ts";
+import { STATE, industriesOf, touching, type Radar } from "./radar.ts";
 import { findStock } from "./stocks.ts";
 import { change, load, save } from "./store.ts";
 import { istDay, pct } from "./text.ts";
@@ -90,7 +90,7 @@ export async function deliver(radar: Radar, now = Date.now()): Promise<{ phones:
     if (r === "ok") sent.push(key);
     if (r === "gone") { gone.push(phone.endpoint); break; }
   }
-  if (sent.length) await save("radar.json", { ...radar, sent: [...radar.sent, ...sent].slice(-400) });
+  if (sent.length) await save(STATE, { ...radar, sent: [...radar.sent, ...sent].slice(-400) });
   if (gone.length) await change<Phone[]>(FILE, [], (old) => old.filter((p) => !gone.includes(p.endpoint)));
   return { phones: phones.length, sent: sent.length };
 }

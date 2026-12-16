@@ -1,5 +1,6 @@
 import { get } from "./http.ts";
-import { coreName } from "./text.ts";
+import { STOCKS, findStock } from "./stocks.ts";
+import { coreName, norm } from "./text.ts";
 import type { Filing, Upcoming } from "./types.ts";
 
 /**
@@ -25,13 +26,23 @@ const items = (xml: string) => xml.split(/<item>/i).slice(1).map((x) => {
   return { title: tag("title"), link: tag("link"), text: tag("description"), pub: tag("pubDate") };
 });
 
+const BY_NAME = new Map(STOCKS.map((s) => [coreName(s.name), s.symbol.slice(0, -3)]));
+/** The code in the file name is typed by whoever uploads it ("ULTRACEMCO1", "lakshmits"), so the company's name decides where it can. */
+export function codeFor(typed: string, name: string): string {
+  const known = BY_NAME.get(coreName(name));
+  if (known) return known;
+  const code = typed.toUpperCase();
+  if (findStock(`${code}.NS`)) return code;
+  const bare = code.replace(/\d+$/, "");
+  return findStock(`${bare}.NS`) || /\D\d{1,4}$/.test(code) && bare.length >= 3 ? bare : code;
+}
 export function parseFilings(xml: string): Filing[] {
   return items(xml).flatMap(({ title, link, text, pub }) => {
     const date = nseDate(pub);
     const symbol = decodeURIComponent(link.match(/\/corporate\/([A-Za-z0-9&%-]+?)_\d{8,}/)?.[1] ?? "");
     const [body, subject = ""] = text.split(/\|\s*SUBJECT:\s*/i);
     if (!date || !symbol || !link.startsWith("https://nsearchives.nseindia.") || ROUTINE.test(`${subject} ${body}`)) return [];
-    return [{ symbol, name: title, subject: subject.trim(), url: link, date, text: cleanText(body, title).slice(0, 260) }];
+    return [{ symbol: codeFor(symbol, title), name: title, subject: subject.trim(), url: link, date, text: cleanText(body, title).slice(0, 260) }];
   });
 }
 function cleanText(body: string, name: string) {

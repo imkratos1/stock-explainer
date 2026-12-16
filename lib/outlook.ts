@@ -5,7 +5,7 @@ import { filingsFor, upcoming } from "./filings.ts";
 import { INDUSTRIES, industriesOf } from "./industries.ts";
 import { average, moveOver, rsi } from "./moves.ts";
 import { about, news, newsQuery } from "./news.ts";
-import { alike, touching, type Event, type Radar } from "./radar.ts";
+import { STATE, alike, touching, type Event, type Radar } from "./radar.ts";
 import { load } from "./store.ts";
 import { day, istDay, rupees } from "./text.ts";
 import type { Bar, Evidence, Facts, Series } from "./types.ts";
@@ -56,7 +56,7 @@ async function gather(symbol: string) {
   const s = await series(symbol);
   const info = await profile(symbol, s.name);
   const [hit, numbers, filed, radar] = await Promise.all([
-    orNull(search(symbol.replace(/\.(NS|BO)$/, ""))).then((h) => h?.find((x) => x.symbol === symbol)), keyNumbers(symbol, s.price), filingsFor(symbol), orNull(load<Radar>("radar.json")),
+    orNull(search(symbol.replace(/\.(NS|BO)$/, ""))).then((h) => h?.find((x) => x.symbol === symbol)), keyNumbers(symbol, s.price), filingsFor(symbol), orNull(load<Radar>(STATE)),
   ]);
   const inds = industriesOf(symbol, hit?.industry, hit?.sector);
   const next = await upcoming(s.name, filed.list);
@@ -142,7 +142,8 @@ export async function outlook(symbol: string, withNews = true): Promise<Outlook>
   const good = tidy([...p.good, ...extra.good]), bad = tidy([...p.bad, ...extra.bad]);
   const changes = [...new Set(g.touched.map((t) => t.event.changes).filter(Boolean))].slice(0, 2);
   if (!changes.length) changes.push("The next results: sales and profit better or worse than the last ones.");
-  return { facts: f, signs: signsOf(g), lean: lean(good, bad), good, bad, trading: trading(g.s), next: g.next.slice(0, 4), changes, ai: extra.ai, checkedAt: new Date().toISOString() };
+  // Headlines picked by the AI are shown, but they never tip the balance.
+  return { facts: f, signs: signsOf(g), lean: lean(p.good, p.bad), good, bad, trading: trading(g.s), next: g.next.slice(0, 4), changes, ai: extra.ai, checkedAt: new Date().toISOString() };
 }
 
 /** "my avg is 1,540 for 20 shares" */

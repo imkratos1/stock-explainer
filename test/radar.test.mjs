@@ -6,6 +6,7 @@ import { companyNews, mark, plainRead, since } from "../lib/radar.ts";
 import { holdingIn, lean, trading, worstFall } from "../lib/outlook.ts";
 import { check } from "../lib/checklist.ts";
 import { compose, okEndpoint } from "../lib/alerts.ts";
+import { codeFor } from "../lib/filings.ts";
 import { asksAhead, isEvent } from "../lib/check.ts";
 import { about, newsQuery } from "../lib/news.ts";
 import { findStock } from "../lib/stocks.ts";
@@ -52,10 +53,19 @@ test("a call is scored against the market and only after it was made", () => {
   assert.equal(mark([{ ...c, way: "down" }], m, T)[0].result, "right");
   assert.equal(mark([{ ...c, due: "2026-12-20T11:00:00Z" }], m, T)[0].result, undefined);
 });
-test("company filings: good, bad or unclear", () => {
-  const f = (symbol, text) => ({ symbol, name: symbol, text, url: text, date: "2026-12-16" });
-  const got = companyNews([f("SBIN", "Receipt of work order worth Rs 500 crore"), f("TCS", "The receipt of GST Assessment order from Office of the Joint Commissioner"), f("INFY", "Newspaper advert in two papers today"), f("ULTRACEMCO", "Update on Acquisition of shares")]);
-  assert.deepEqual(got.map((x) => [x.symbol, x.way]).sort(), [["SBIN.NS", "up"], ["TCS.NS", "down"]].sort());
+// Copied from NSE's feed, 16 Dec 2026.
+test("company filings go by NSE's own category", () => {
+  const f = (symbol, name, subject, text) => ({ symbol, name, subject, text, url: text, date: "2026-12-16" });
+  const got = companyNews([
+    f("RPPINFRA", "RPP Infra Projects Limited", "Bagging/Receiving of orders/contracts", "Bagging/Receiving of orders/contracts"),
+    f("CHOLAFIN", "Cholamandalam Investment and Finance Company Limited", "Action(s) initiated or orders passed", "The receipt of GST Assessment order from Office of the Joint Commissioner"),
+    f("DCM", "DCM Limited", "Action(s) initiated or orders passed", "Administrative warning letter received from SEBI"),
+    f("HEXT", "Hexaware Technologies", "Updates", "Hexaware Wins Golden Peacock Award"), f("JEENASIKHO", "Jeena Sikho Lifecare", "General Updates", "Receipt of Disclosure under Regulation 29(2)"),
+    f("LAKSHMITS", "Some Other Company", "Bagging/Receiving of orders/contracts", "Bagging/Receiving of orders/contracts"),
+  ]);
+  assert.deepEqual(got.map((x) => [x.symbol, x.way]), [["CHOLAFIN.NS", "down"], ["RPPINFRA.NS", "up"], ["DCM.NS", "down"]]);
+  assert.equal(got[1].text, "Won a new order.");
+  assert.equal(codeFor("ULTRACEMCO1", "UltraTech Cement Limited"), "ULTRACEMCO"); assert.equal(codeFor("AJAX123", "Ajax Engineering Limited"), "AJAX"); assert.equal(codeFor("TCS", "Tata Consultancy Services Limited"), "TCS");
 });
 test("industries: own list first, then Yahoo's label", () => {
   assert.deepEqual(industriesOf("KIRLOSENG.NS", "Specialty Industrial Machinery"), ["engines"]);
@@ -87,7 +97,7 @@ test("worst fall and balance", () => {
 });
 test("news about an event, not about the price", () => {
   assert.ok(isEvent("Reliance To Pay Rs 16,371 Crore To Settle Decade-Old Gas Dispute"));
-  for (const t of ["Reliance shares slip 2%", "Reliance share price today", "Why is Reliance in focus?", "Small Gas Engine Market Size, Forecasts Report 2026-2035", "Compare with KIRLOSKAR INDUSTRIES", "Nifty 50 dips 200 points; RIL among major drags"]) assert.ok(!isEvent(t), t);
+  for (const t of ["Reliance shares slip 2%", "Reliance share price today", "Why is Reliance in focus?", "Small Gas Engine Market Size, Forecasts Report 2026-2035", "Compare with KIRLOSKAR INDUSTRIES", "Kirloskar Oil Engines KIRLOSENG Analyst Meetings December 2026", "Nifty 50 dips 200 points; RIL among major drags"]) assert.ok(!isEvent(t), t);
 });
 
 const x = { name: "Acme", symbol: "ACME.NS", price: 500, asOf: "", industries: [{ key: "it", name: "IT companies" }], week: 2, month: 3, year: 10, worst: { pct: -40, from: "", to: "" }, swing: 1, turnover: 1e9, below200: false, rsi: 50, offHigh: -5, pe: 20, loss: false, growth: 10, debt: 0.2, roe: 15, cap: 1e12, results: null, hurt: [], help: [] };
