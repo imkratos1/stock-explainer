@@ -2,10 +2,10 @@
 import type { Answer } from "@/lib/explain.ts";
 import { day, stamp } from "@/lib/text.ts";
 import { OutlookBody } from "./OutlookView";
-import { Arrow, EventCard } from "./RadarView";
+import { Arrow, Failed } from "./bits";
+import { EventCard } from "./RadarView";
 import { Reasons, Source } from "./Reasons";
 import { useHoldings } from "./holdings";
-import { Failed } from "./StockView";
 import { Plain } from "./terms";
 import { post, useLoad } from "./useGet";
 

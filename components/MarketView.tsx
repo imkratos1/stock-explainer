@@ -3,7 +3,7 @@ import type { Choice } from "@/lib/resolve.ts";
 import type { market } from "@/lib/explain.ts";
 import { day, stamp, upDown } from "@/lib/text.ts";
 import { ReasonItem, Reasons, Source } from "./Reasons";
-import { Failed, Pct } from "./StockView";
+import { Failed, Pct } from "./bits";
 import { Plain } from "./terms";
 import { useGet } from "./useGet";
 

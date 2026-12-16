@@ -1,16 +1,9 @@
-import { after } from "next/server";
-import { deliver } from "@/lib/alerts.ts";
-import { scan, view } from "@/lib/radar.ts";
-import { reply } from "@/lib/route.ts";
+import { feed } from "@/lib/feed.ts";
+import { noStore } from "@/lib/http.ts";
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
-const OLD = 25 * 60000;
-/** Opening the app also refreshes an old scan, in case the schedule is late. */
+/** The live feed. Shared for 30 seconds at most, and never served old while a new one is fetched. */
 export async function GET() {
-  const work = async () => {
-    const r = await view();
-    if (Date.now() - Date.parse(r.scannedAt) > OLD) after(async () => { await deliver(await scan()); });
-    return r;
-  };
-  return reply(work, (r) => (r.events.length ? 300 : 120), "Radar did not load. Try again in a minute.");
+  try { return Response.json(await feed(), { headers: { "Cache-Control": "public, max-age=0, s-maxage=30" } }); }
+  catch (e) { console.error("[feed]", e instanceof Error ? e.message : e); return Response.json({ error: "The news did not load. Try again in a minute." }, { status: 502, headers: noStore }); }
 }

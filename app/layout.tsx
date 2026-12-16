@@ -5,10 +5,10 @@ import "@fontsource/mukta/800.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Market Radar",
-  description: "What is moving Indian shares, what may move them next, and why.",
+  title: "Share News",
+  description: "Live market news, what it means for Indian shares, and your own shares explained.",
   robots: { index: false, follow: false },
-  appleWebApp: { capable: true, title: "Market Radar", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Share News", statusBarStyle: "default" },
 };
 export const viewport: Viewport = {
   width: "device-width", initialScale: 1, interactiveWidget: "resizes-content",

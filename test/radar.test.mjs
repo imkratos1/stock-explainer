@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DRIVERS, spot, whatIf } from "../lib/drivers.ts";
 import { INDUSTRIES, industriesOf } from "../lib/industries.ts";
-import { companyNews, mark, plainRead, since } from "../lib/radar.ts";
+import { companyNews, mark } from "../lib/radar.ts";
+import { since } from "../lib/feed.ts";
 import { holdingIn, lean, trading, worstFall } from "../lib/outlook.ts";
 import { check } from "../lib/checklist.ts";
 import { compose, okEndpoint } from "../lib/alerts.ts";
@@ -30,12 +31,6 @@ test("what-if questions use the rulebook", () => {
   for (const [q, want] of [["If oil gets costlier, who gains?", "Oil is getting costlier"], ["if rupee falls which stocks gain", "The rupee is getting weaker"], ["what happens if interest rates go down", "Indian interest rates are coming down"], ["if there is war who benefits", "War or rising tension"]]) assert.equal(whatIf(q)?.side.name, want, q);
   for (const q of ["why did SBI fall", "which is better HDFC or ICICI", "what is a dividend?"]) assert.equal(whatIf(q), null, q);
 });
-test("without AI, headlines about the same thing are grouped", () => {
-  const n = (title) => ({ title, source: "P", url: title, date: "" });
-  const got = plainRead([n("Crude oil prices fall"), n("Brent slips on glut"), n("Film wins award")]);
-  assert.equal(got.length, 1); assert.deepEqual(got[0].ids, [1, 2]);
-});
-
 const bar = (iso, c) => [Date.parse(`${iso}T03:45:00Z`) / 1000, c];
 const spark = (pts) => ({ symbol: "x", price: pts.at(-1)[1], pct: 0, time: 0, timestamp: pts.map((p) => p[0]), close: pts.map((p) => p[1]) });
 const week = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-14"];

@@ -8,5 +8,5 @@ export async function GET(req: Request) {
     const got = await Promise.allSettled(list.map(brief));
     if (got.every((g) => g.status === "rejected")) throw new Error("no prices");
     return { stocks: got.flatMap((g): Brief[] => (g.status === "fulfilled" ? [g.value] : [])), missing: list.filter((_, i) => got[i].status === "rejected") };
-  }, () => 120, "Prices did not load. Try again in a minute.");
+  }, () => 60, "Prices did not load. Try again in a minute.");
 }

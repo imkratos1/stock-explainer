@@ -1,131 +1,137 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { check, health, type Flag, type Holding, type Idea } from "@/lib/checklist.ts";
+import { health, type Holding } from "@/lib/checklist.ts";
+import { num } from "@/lib/calc.ts";
 import { INDUSTRIES } from "@/lib/industries.ts";
-import type { Brief, Signs } from "@/lib/outlook.ts";
-import type { Choice, Route } from "@/lib/resolve.ts";
+import type { Brief } from "@/lib/outlook.ts";
+import type { Choice } from "@/lib/resolve.ts";
 import { day, rupees, stamp } from "@/lib/text.ts";
-import { AlertsBox } from "./AlertsBox";
-import { useHoldings } from "./holdings";
-import { LEAN } from "./OutlookView";
-import { Arrow } from "./RadarView";
-import { Failed, Pct, tone } from "./StockView";
-import { post, useGet } from "./useGet";
+import { Arrow, Failed, Loading, Pct, ago, tone } from "./bits";
+import { Flags } from "./CheckView";
+import { useHoldings, useWatch } from "./holdings";
+import { Pick, find } from "./Pick";
+import { Checked } from "./RadarView";
+import { useGet } from "./useGet";
 
 const NAMES = Object.fromEntries(Object.entries(INDUSTRIES).map(([k, i]) => [k, i.name]));
 const whole = (n: number) => "₹" + Math.abs(Math.round(n)).toLocaleString("en-IN");
-async function find(q: string): Promise<Choice & { others: Choice[] }> {
-  const r = await post<Route>("/api/ask", { q: q.replace(/\?/g, "") });
-  if (r.type !== "stock") throw new Error(`We could not find “${q}”. Check the name.`);
-  return { symbol: r.symbol, name: r.name, others: r.others };
-}
-const Flags = ({ list }: { list: Flag[] }) => <ul className="flags">{list.map((f) => <li key={f.title} className={f.level}><b>{f.title}</b><p>{f.text}</p></li>)}</ul>;
+type Got = { stocks: Brief[]; missing: string[] };
 
-export function MineView({ go }: { go: (c: Choice) => void }) {
-  const [held, write] = useHoldings(), [adding, setAdding] = useState(false), [edit, setEdit] = useState<Holding | null>(null);
-  const symbols = held.map((h) => h.symbol).join(",");
+/** Prices and the newest news for a list of shares, read again whenever the app comes back to the screen. */
+function useBriefs(symbols: string[]) {
+  const [turn, setTurn] = useState(0), key = symbols.join(",");
+  useEffect(() => { const back = () => { if (document.visibilityState === "visible") setTurn(Date.now()); }; document.addEventListener("visibilitychange", back); return () => document.removeEventListener("visibilitychange", back); }, []);
+  const got = useGet<Got>(`/api/quotes?symbols=${encodeURIComponent(key)}${turn ? `&r=${turn}` : ""}`, true), at = useRef<string>(undefined);
+  if (got.data && !got.busy) at.current ??= new Date().toISOString();
+  useEffect(() => { if (got.data) at.current = new Date().toISOString(); }, [got.data]);
+  return { got, at: at.current, again: () => setTurn(Date.now()), by: new Map(got.data?.stocks.map((s) => [s.symbol, s])) };
+}
+
+/** One share: how it did, the news behind it, and the next date that matters. */
+function Card({ c, b, children, go, foot }: { c: Choice; b?: Brief; children?: React.ReactNode; go: (c: Choice) => void; foot: React.ReactNode }) {
   return (
-    <>
-      <header className="head"><h1>My stocks</h1><p>Your numbers stay on this phone.</p></header>
-      {held.length > 0 ? <List key={symbols} held={held} write={write} go={go} edit={(h) => { setEdit(h); setAdding(true); }} />
-        : !adding && <div className="card"><p>Add what you own to see your profit or loss, the outlook, and news that may affect you.</p></div>}
-      {adding ? <Add start={edit} done={(h) => { if (h) write(edit ? held.map((x) => (x.symbol === edit.symbol ? h : x)) : [...held.filter((x) => x.symbol !== h.symbol), h]); setAdding(false); setEdit(null); }} remove={edit ? () => { write(held.filter((x) => x.symbol !== edit.symbol)); setAdding(false); setEdit(null); } : undefined} />
-        : <button className="more" onClick={() => setAdding(true)}>Add a stock</button>}
-      <CheckBox held={held} />
-      <AlertsBox held={held} />
-    </>
+    <li className="card stock">
+      <button className="face" onClick={() => go(c)}><span><b>{b?.name ?? c.name}</b>{b && <i>{rupees(b.price)}</i>}</span>{b && <span><b><Pct n={b.day} short /></b><i>week <Pct n={b.week} short /></i></span>}</button>
+      {children}
+      {b && <div className="brief">
+        {b.news ? <p><a className="news" href={b.news.url} target="_blank" rel="noreferrer">{b.news.title}</a><span className="meta">{b.news.source}, {ago(b.news.date)}</span></p> : <p className="none">No news about the company in the last 10 days.</p>}
+        {b.wider && <p className="wide"><Arrow way={b.wider.way} /><span><b>{b.wider.kind}.</b> {b.wider.why}</span></p>}
+        {b.next && <p className="small"><b>{day(b.next.date)}:</b> {b.next.what}</p>}
+      </div>}
+      <div className="ends"><button className="link" onClick={() => go(c)}>Full story</button>{foot}</div>
+    </li>
   );
 }
 
-function List({ held, write, go, edit }: { held: Holding[]; write: (h: Holding[]) => void; go: (c: Choice) => void; edit: (h: Holding) => void }) {
-  const got = useGet<{ stocks: Brief[]; missing: string[] }>(`/api/quotes?symbols=${encodeURIComponent(held.map((h) => h.symbol).join(","))}`);
-  const by = new Map(got.data?.stocks.map((s) => [s.symbol, s]));
-  // Remember each company's industry and last price, so Radar and the checks can use them.
-  useEffect(() => { if (got.data && held.some((h) => { const b = by.get(h.symbol); return b && (b.price !== h.price || b.industries.join() !== h.industries?.join()); })) write(held.map((h) => { const b = by.get(h.symbol); return b ? { ...h, industries: b.industries, price: b.price } : h; })); }, [got.data]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (got.error) return <Failed got={got} />;
+export function MineView({ go, calc, start, clear }: { go: (c: Choice) => void; calc: (c: Choice) => void; start: Choice | null; clear: () => void }) {
+  const [held, put] = useHoldings(), watch = useWatch(), [edit, setEdit] = useState<Holding | Choice | null>(null), [adding, setAdding] = useState(false);
+  useEffect(() => { if (start) { setEdit(start); setAdding(true); } }, [start]);
+  const close = () => { setAdding(false); setEdit(null); clear(); };
+  const save = (h: Holding) => { put(held.some((x) => x.symbol === h.symbol) ? held.map((x) => (x.symbol === h.symbol ? { ...x, ...h } : x)) : [...held, h]); if (watch.has(h.symbol)) watch.toggle(h); close(); };
+  const form = adding && <Add key={edit?.symbol ?? "new"} start={edit} done={save} cancel={close} remove={edit && held.some((x) => x.symbol === edit.symbol) ? () => { put(held.filter((x) => x.symbol !== edit.symbol)); close(); } : undefined} />;
+  return (
+    <>
+      {form}
+      {held.length > 0 ? <Held held={held} put={put} go={go} calc={calc} edit={(h) => { setEdit(h); setAdding(true); }} />
+        : !adding && <div className="empty"><h2>Add the shares you own</h2><p>You will see your profit or loss, why each share moved, its news, and the dates to watch. What you type stays on this phone.</p></div>}
+      {!adding && <button className="main" onClick={() => { setEdit(null); setAdding(true); }}>Add a share you own</button>}
+    </>
+  );
+}
+function Held({ held, put, go, calc, edit }: { held: Holding[]; put: (h: Holding[]) => void; go: (c: Choice) => void; calc: (c: Choice) => void; edit: (h: Holding) => void }) {
+  const { got, at, again, by } = useBriefs(held.map((h) => h.symbol));
+  // Remember each company's industry and last price, so News and the checks can use them.
+  useEffect(() => { if (got.data && held.some((h) => { const b = by.get(h.symbol); return b && (b.price !== h.price || b.industries.join() !== h.industries?.join()); })) put(held.map((h) => { const b = by.get(h.symbol); return b ? { ...h, industries: b.industries, price: b.price } : h; })); }, [got.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const priced = held.flatMap((h) => { const b = by.get(h.symbol); return b ? [{ h, b }] : []; });
-  const now = priced.reduce((a, { h, b }) => a + h.qty * b.price, 0), cost = priced.reduce((a, { h }) => a + h.qty * h.avg, 0);
-  const today = priced.reduce((a, { h, b }) => a + (b.day == null ? 0 : h.qty * (b.price - b.price / (1 + b.day / 100))), 0);
+  const now = priced.reduce((a, { h, b }) => a + h.qty * b.price, 0), cost = priced.reduce((a, { h }) => a + h.qty * h.avg, 0), today = priced.reduce((a, { h, b }) => a + (b.day == null ? 0 : h.qty * (b.price - b.price / (1 + b.day / 100))), 0);
   const warn = health(held, NAMES);
   return (
     <>
-      {got.data ? <div className="total"><p>Worth now</p><b>{whole(now)}</b>
-        <p><span className={tone(now - cost)}>{now >= cost ? "Profit" : "Loss"} {whole(now - cost)} ({cost ? ((now / cost - 1) * 100).toFixed(1).replace("-", "−") : 0}%)</span></p><p><span className={tone(today)}>{today >= 0 ? "Up" : "Down"} {whole(today)} on the last trading day</span></p></div>
-        : <p className="wait" role="status">Getting prices</p>}
+      <Checked busy={got.busy} at={at} load={again} />
+      {got.error && <Failed got={got} />}
+      {priced.length > 0 ? <section className="total"><p>Worth now</p><b>{whole(now)}</b><dl><div><dt>{now >= cost ? "Profit" : "Loss"} so far</dt><dd className={tone(now - cost)}>{whole(now - cost)} ({cost ? Math.abs((now / cost - 1) * 100).toFixed(1) : 0}%)</dd></div><div><dt>Last trading day</dt><dd className={tone(today)}>{today >= 0 ? "Up" : "Down"} {whole(today)}</dd></div></dl></section> : !got.error && <Loading rows={3} say="Getting prices and news" />}
       <ul className="stocks">{held.map((h) => { const b = by.get(h.symbol), gain = b ? (b.price - h.avg) * h.qty : null; return (
-        <li key={h.symbol} className="card">
-          <div className="row"><button className="link" onClick={() => go(h)}><b>{h.name}</b></button>{b && <b><Pct n={b.day} /></b>}</div>
-          {b ? <><div className="row small"><span>{h.qty} shares, bought at {rupees(h.avg)}</span><span>now {rupees(b.price)}</span></div>
-            <p><b className={tone(gain)}>{gain! >= 0 ? "Profit" : "Loss"} {whole(gain!)}</b></p>
-            <p className={`lean ${LEAN[b.lean][1]}`}>{LEAN[b.lean][0]}</p>
-            {b.top && <p className="top-point"><Arrow way={b.top.way} /> {b.top.text}</p>}
-            {b.next && <p className="small"><b>{day(b.next.date)}:</b> {b.next.what}</p>}</> : got.data && <p className="none">No price right now.</p>}
-          <div className="row"><button className="link" onClick={() => go(h)}>See why</button><button className="link" onClick={() => edit(h)}>Change</button></div>
-        </li>); })}</ul>
+        <Card key={h.symbol} c={h} b={b} go={go} foot={<><button className="link" onClick={() => calc(h)}>New average</button><button className="link" onClick={() => edit(h)}>Change</button></>}>
+          <p className="hold">{h.qty.toLocaleString("en-IN")} shares at {rupees(h.avg)}{gain != null && <b className={tone(gain)}>{gain >= 0 ? "Profit" : "Loss"} {whole(gain)}</b>}</p>
+        </Card>); })}</ul>
       {warn.length > 0 && <Flags list={warn} />}
-      {got.data && priced[0] && <p className="small">Prices from Yahoo Finance, {stamp(priced[0].b.asOf)}. Can be 15 minutes late.</p>}
+      {priced[0] && <p className="foot-note">Prices from Yahoo Finance, {stamp(priced[0].b.asOf)}, up to 15 minutes late. Your numbers stay on this phone.</p>}
     </>
   );
 }
 
-function Add({ start, done, remove }: { start: Holding | null; done: (h: Holding | null) => void; remove?: () => void }) {
-  const [name, setName] = useState(start?.name ?? ""), [qty, setQty] = useState(start ? String(start.qty) : ""), [avg, setAvg] = useState(start ? String(start.avg) : ""), [note, setNote] = useState(""), [busy, setBusy] = useState(false);
+export function WatchView({ go, own }: { go: (c: Choice) => void; own: (c: Choice) => void }) {
+  const w = useWatch(), [name, setName] = useState(""), [note, setNote] = useState(""), [busy, setBusy] = useState(false);
+  const add = async (c?: Choice) => {
+    setNote("");
+    if (!c && !name.trim()) return setNote("Type the company name.");
+    setBusy(true);
+    try { const x = c ?? (await find(name)); if (w.has(x.symbol)) setNote(`${x.name} is already here.`); else w.toggle(x); setName(""); } catch (e) { setNote((e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <form className="addbar" onSubmit={(e) => { e.preventDefault(); add(); }}><Pick label="Add a share to watch" value={name} set={setName} chosen={add} /><button className="main" disabled={busy}>{busy ? "Adding" : "Add"}</button></form>
+      {note && <p className="warn" role="alert">{note}</p>}
+      {w.list.length ? <Watched w={w} go={go} own={own} /> : <div className="empty"><h2>Shares you are thinking about</h2><p>Add a name above, or tap the + next to any share in the news. Each one gets its own news, reasons and dates.</p></div>}
+    </>
+  );
+}
+function Watched({ w, go, own }: { w: ReturnType<typeof useWatch>; go: (c: Choice) => void; own: (c: Choice) => void }) {
+  const { got, at, again, by } = useBriefs(w.list.map((h) => h.symbol));
+  return (
+    <>
+      <Checked busy={got.busy} at={at} load={again} />
+      {got.error && <Failed got={got} />}
+      {!got.data && !got.error && <Loading rows={2} say="Getting prices and news" />}
+      {got.data && <ul className="stocks">{w.list.map((c) => <Card key={c.symbol} c={c} b={by.get(c.symbol)} go={go} foot={<><button className="link" onClick={() => own(c)}>I bought it</button><button className="link" onClick={() => w.toggle(c)}>Remove</button></>} />)}</ul>}
+    </>
+  );
+}
+
+function Add({ start, done, cancel, remove }: { start: Holding | Choice | null; done: (h: Holding) => void; cancel: () => void; remove?: () => void }) {
+  const old = start && "qty" in start ? start : null;
+  const [name, setName] = useState(start?.name ?? ""), [qty, setQty] = useState(old ? String(old.qty) : ""), [avg, setAvg] = useState(old ? String(old.avg) : ""), [note, setNote] = useState(""), [busy, setBusy] = useState(false);
   const top = useRef<HTMLFormElement>(null);
-  useEffect(() => { top.current?.scrollIntoView({ block: "center" }); }, []);
+  useEffect(() => { top.current?.scrollIntoView({ block: "start" }); }, []);
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault(); setNote("");
-    const q = Number(qty.replace(/,/g, "")), a = Number(avg.replace(/[₹,\s]/g, ""));
+    const q = num(qty), a = num(avg);
     if (!name.trim()) return setNote("Type the company name.");
     if (!(q > 0)) return setNote("Type how many shares you own.");
     if (!(a > 0)) return setNote("Type the average price you paid for one share.");
-    if (start && name === start.name) return done({ ...start, qty: q, avg: a });
+    if (start) return done({ symbol: start.symbol, name: start.name, qty: q, avg: a });
     setBusy(true);
     try { const c = await find(name); done({ symbol: c.symbol, name: c.name, qty: q, avg: a }); } catch (e) { setNote((e as Error).message); } finally { setBusy(false); }
   };
   return (
     <form className="card form" onSubmit={submit} ref={top}>
-      <h3>{start ? `Change ${start.name}` : "Add a stock"}</h3>
-      <label>Company<input value={name} onChange={(e) => setName(e.target.value)} disabled={!!start} autoComplete="off" /></label>
-      <div className="two"><label>Shares you own<input value={qty} onChange={(e) => setQty(e.target.value)} inputMode="numeric" autoComplete="off" /></label><label>Average price (₹)<input value={avg} onChange={(e) => setAvg(e.target.value)} inputMode="decimal" autoComplete="off" /></label></div>
+      <h3>{old ? `Change ${old.name}` : start ? `Add ${start.name}` : "Add a share you own"}</h3>
+      {!start && <Pick value={name} set={setName} />}
+      <div className="two"><label>How many shares<input value={qty} onChange={(e) => setQty(e.target.value)} inputMode="numeric" autoComplete="off" /></label><label>Average price (₹)<input value={avg} onChange={(e) => setAvg(e.target.value)} inputMode="decimal" autoComplete="off" /></label></div>
+      <p className="small">Both are in your broker app, such as Kite or Groww, under Holdings.</p>
       {note && <p className="warn" role="alert">{note}</p>}
       <button className="main" disabled={busy}>{busy ? "Finding it" : "Save"}</button>
-      <div className="row"><button type="button" className="link" onClick={() => done(null)}>Cancel</button>{remove && <button type="button" className="link" onClick={remove}>Remove this stock</button>}</div>
+      <div className="ends"><button type="button" className="link" onClick={cancel}>Cancel</button>{remove && <button type="button" className="link" onClick={remove}>Remove this share</button>}</div>
     </form>
-  );
-}
-
-const IDEAS: [Exclude<Idea, null>, string][] = [["tip", "Someone told me"], ["rising", "The price is rising"], ["studied", "I studied the company"]];
-function CheckBox({ held }: { held: Holding[] }) {
-  const [name, setName] = useState(""), [amount, setAmount] = useState(""), [idea, setIdea] = useState<Idea>(null), [busy, setBusy] = useState(false), [note, setNote] = useState("");
-  const [got, setGot] = useState<{ x: Signs; others: Choice[]; amount: number; idea: Idea } | null>(null);
-  const run = async (c?: Choice) => {
-    const a = Number(amount.replace(/[₹,\s]/g, "")); setNote("");
-    if (!c && !name.trim()) return setNote("Type the company name.");
-    if (!(a > 0)) return setNote("Type how much money you plan to put in.");
-    setBusy(true); setGot(null);
-    try { const s = c ? { ...c, others: [] } : await find(name); const r = await fetch(`/api/signs?symbol=${encodeURIComponent(s.symbol)}`), x = await r.json(); if (!r.ok) throw new Error(x.error); setGot({ x, others: s.others, amount: a, idea }); }
-    catch (e) { setNote((e as Error).message); } finally { setBusy(false); }
-  };
-  const out = got && check(got.x, got.amount, held, got.idea);
-  const stops = out?.flags.filter((f) => f.level === "stop").length ?? 0;
-  return (
-    <section className="checkbox" id="check">
-      <h2>Check before you buy</h2>
-      <p>Catches common mistakes before they cost you.</p>
-      <form className="card form" onSubmit={(e) => { e.preventDefault(); run(); }}>
-        <label>Company<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" /></label>
-        <label>Money you plan to put in (₹)<input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" autoComplete="off" /></label>
-        <fieldset><legend>Why this one?</legend>{IDEAS.map(([k, t]) => <button type="button" key={k} aria-pressed={idea === k} onClick={() => setIdea(idea === k ? null : k)}>{t}</button>)}</fieldset>
-        {note && <p className="warn" role="alert">{note}</p>}
-        <button className="main" disabled={busy}>{busy ? "Checking" : "Check it"}</button>
-      </form>
-      {got && out && <div className="result" role="status">
-        <h3>{got.x.name}: {out.flags.length === 0 ? "no common warning signs" : stops ? `stop and think: ${out.flags.length} warning${out.flags.length > 1 ? "s" : ""}` : `${out.flags.length} thing${out.flags.length > 1 ? "s" : ""} to look at first`}</h3>
-        {got.others.length > 0 && <p className="small">Not the one you meant? {got.others.slice(0, 3).map((o) => <span key={o.symbol}><button className="link" onClick={() => run(o)}>{o.name}</button> </span>)}</p>}
-        {out.worst && <p className="worst">{out.worst}</p>}
-        <Flags list={out.flags} />
-        <p className="small">{out.flags.length === 0 ? "That does not make it a good buy. It only means these checks found nothing. " : ""}Price {rupees(got.x.price)}, {stamp(got.x.asOf)}. These are fixed checks, not advice.</p>
-      </div>}
-    </section>
   );
 }

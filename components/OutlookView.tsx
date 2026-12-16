@@ -1,8 +1,7 @@
 "use client";
 import type { Outlook, Point } from "@/lib/outlook.ts";
 import { day, pct, rupees } from "@/lib/text.ts";
-import { Arrow } from "./RadarView";
-import { tone } from "./StockView";
+import { Arrow, tone } from "./bits";
 import { Plain } from "./terms";
 
 export const LEAN: Record<Outlook["lean"], [string, string]> = { positive: ["More going for it than against it", "up"], negative: ["More going against it than for it", "down"], mixed: ["Mixed: points both ways", ""] };
@@ -23,7 +22,7 @@ export function OutlookBody({ o, holding }: { o: Outlook; holding?: { avg: numbe
       <List title="What could pull it down" list={o.bad} way="down" none="Nothing clear found." />
       {o.signs.worst && <p className="small">How rough it gets: in the past year it fell as much as {Math.abs(o.signs.worst.pct).toFixed(0)}% from a high. On a normal day it moves about {o.signs.swing.toFixed(1)}%.</p>}
       <h3>What would change this</h3>
-      <ul className="links">{o.changes.map((c) => <li key={c}>{c}</li>)}{o.next.map((n) => <li key={n.date + n.what}><b>{day(n.date)}:</b> {n.what} <a className="small" href={n.url} target="_blank" rel="noreferrer">{n.source}</a></li>)}</ul>
+      <ul className="links">{o.changes.map((c) => <li key={c}>{c}</li>)}</ul>
       {!o.ai && <p className="small">The AI news reader is busy, so recent news about the company may be missing. Ask again in a minute.</p>}
       <p className="small">The good and bad points are weighed by simple fixed rules. This is not advice to buy, hold or sell.</p>
     </>

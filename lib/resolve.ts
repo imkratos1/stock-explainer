@@ -32,8 +32,8 @@ export function stocksIn(text: string): Stock[] {
   return found.sort((a, b) => a.at - b.at).map((f) => f.s);
 }
 export function sectorsIn(text: string): string[] {
-  const t = ` ${norm(text)} `;
-  const hit = Object.entries(SECTORS).filter(([, s]) => s.words.some((w) => t.includes(` ${w} `))).map(([k]) => k);
+  const t = ` ${norm(text)} `, u = t.replace(/ shares? /g, " stocks ");
+  const hit = Object.entries(SECTORS).filter(([, s]) => s.words.some((w) => t.includes(` ${w} `) || u.includes(` ${w} `))).map(([k]) => k);
   return hit.includes("psubank") ? hit.filter((k) => k !== "bank") : hit;
 }
 

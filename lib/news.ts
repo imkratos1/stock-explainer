@@ -18,7 +18,8 @@ const FOREIGN = /\((?!NSE|BSE)[A-Z]{2,7}\s?:\s?[A-Z.]{1,6}\)/;
 export const usable = (n: News) => !TIPS.test(n.title) && !WEAK.test(n.source) && !FOREIGN.test(n.title) && n.title.length <= 190 && !/[#\n]/.test(n.title);
 
 async function google(q: string, limit: number): Promise<News[]> {
-  const xml = await (await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-IN&gl=IN&ceid=IN:en`, { revalidate: 600 })).text();
+  // A search about the past gives the same answer all day; a search about now must not.
+  const xml = await (await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-IN&gl=IN&ceid=IN:en`, { revalidate: /\bbefore:/.test(q) ? 43200 : 60 })).text();
   return xml.split(/<item>/i).slice(1).map((x) => {
     const source = tag(x, "source");
     const title = tag(x, "title");
@@ -52,6 +53,10 @@ export async function newsOn(q: string, date: string, pct: number, keep: (n: New
   const found = await google(`${q} after:${iso(d - 86400000)} before:${iso(d + 2 * 86400000)}`, 10);
   return tidy(found.filter((n) => keep(n) && fitsDay(n, date, pct)), limit);
 }
+/** Headlines from a stretch of time, for a slow rise or fall. */
+export async function newsBetween(q: string, from: string, to: string, keep: (n: News) => boolean, limit = 14): Promise<News[]> {
+  return tidy((await google(`${q} after:${from} before:${to}`, 14)).filter(keep), limit);
+}
 export function fitsDay(n: News, date: string, pct: number): boolean {
   const on = istDay(n.date);
   if (on !== date && on !== iso1(date)) return false;
@@ -82,7 +87,7 @@ function tidy(list: News[], limit: number): News[] {
 // Family and group names that several listed companies share. Fine for finding a stock, too loose for judging whose news it is.
 const SHARED = new Set("kirloskar oberoi kalyan inox aarti avanti chambal dalmia paradeep triveni welspun mazagon gokaldas balrampur titagarh waaree tata adani birla bajaj jsw godrej mahindra murugappa".split(" "));
 // "HDFC Life" is not HDFC Bank, and "Reliance Power" is not Reliance Industries.
-const OTHER = /^(life|amc|ergo|securities|mutual|mf|asset|pru\w*|lombard|power|infra\w*|capital|home|communications?|general|brothers|pneumatic|ferrous|electric|finance|financial|logistics|holidays|lifespace\w*|insurance|cards?|chemicals?|elxsi|technologies|consumer|steel|motors|green|ports|total|energy|wilmar|enterprises|industries|investments?|housing|retail|jio|naval|foundation|trust|hospitals?|tyres|cement|jewellers|realty)$/;
+const OTHER = /^(life|amc|ergo|securities|mutual|mf|asset|pru\w*|lombard|power|infra\w*|capital|home|communications?|general|brothers|pneumatic|ferrous|electric|finance|financial|logistics|holidays|lifespace\w*|insurance|cards?|chemicals?|elxsi|technologies|consumer|steel|motors|green|ports|total|energy|wilmar|enterprises|industries|investments?|housing|retail|jio|naval|foundation|trust|hospitals?|neo|research|tyres|cement|jewellers|realty)$/;
 /** How headlines refer to this company. */
 export function handles(stock: Pick<Stock, "symbol" | "name" | "aliases">): string[] {
   const ticker = stock.symbol.replace(/\.(NS|BO)$/, "");

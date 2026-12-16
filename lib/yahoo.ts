@@ -82,3 +82,10 @@ export async function fundamentals(symbol: string): Promise<Fundamentals | null>
     equity: at("annualStockholdersEquity"), debt: at("annualTotalDebt"), shares: at("annualOrdinarySharesNumber"),
   };
 }
+
+/** Profit of the last few quarters, oldest first. */
+export async function quarters(symbol: string): Promise<{ end: string; profit: number }[]> {
+  const end = Math.floor(Date.now() / 86400000) * 86400;
+  const j = await json(`/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}?type=quarterlyNetIncome&period1=${end - 2 * 366 * 86400}&period2=${end}`, 43200);
+  return (j?.timeseries?.result?.[0]?.quarterlyNetIncome ?? []).flatMap((x: any) => (x?.currencyCode === "INR" && Number.isFinite(x?.reportedValue?.raw) ? [{ end: x.asOfDate as string, profit: x.reportedValue.raw as number }] : [])).sort((a: any, b: any) => a.end.localeCompare(b.end));
+}

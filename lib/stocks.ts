@@ -171,6 +171,95 @@ TRIVENI|Triveni Engineering|triveni|fmcg|
 VOLTAS|Voltas|||
 WAAREEENER|Waaree Energies|waaree||
 WELSPUNLIV|Welspun Living|welspun||
+MAHABANK|Bank of Maharashtra||psubank|
+BANKINDIA|Bank of India|boi|psubank|
+PGIL|Pearl Global|pearl global industries||
+ICIL|Indo Count|indo count industries||
+VTL|Vardhman Textiles|vardhman||
+ARVIND|Arvind|arvind ltd||
+TRIDENT|Trident|trident ltd||
+MIRZAINT|Mirza International|mirza||
+RELAXO|Relaxo Footwears|relaxo||
+BATAINDIA|Bata India|bata||
+METROBRAND|Metro Brands|metro shoes||
+CAMPUS|Campus Activewear|campus shoes||
+SENCO|Senco Gold|senco||
+RAJESHEXPO|Rajesh Exports|||
+WATERBASE|The Waterbase|waterbase||
+UNOMINDA|Uno Minda|minda|auto|
+EXIDEIND|Exide Industries|exide|auto|
+BALKRISIND|Balkrishna Industries|bkt|auto|
+JKTYRE|JK Tyre||auto|
+NAVINFLUOR|Navin Fluorine|navin||
+TATACHEM|Tata Chemicals|||
+UPL|UPL|||
+PIIND|PI Industries|||
+POLYCAB|Polycab India|polycab||
+KEI|KEI Industries|kei||
+FINCABLES|Finolex Cables|finolex||
+RRKABEL|R R Kabel|rr kabel||
+STLTECH|Sterlite Technologies|sterlite tech,stl||
+BIRLACABLE|Birla Cable|||
+PRESTIGE|Prestige Estates|prestige|realty|
+BRIGADE|Brigade Enterprises|brigade|realty|
+PHOENIXLTD|Phoenix Mills|phoenix|realty|
+SOBHA|Sobha||realty|
+LTF|L&T Finance|lt finance|fin|
+SUNDARMFIN|Sundaram Finance||fin|
+STARHEALTH|Star Health||fin|
+GICRE|GIC Re||fin|
+COCHINSHIP|Cochin Shipyard|||
+GRSE|Garden Reach Shipbuilders|garden reach||
+DATAPATTNS|Data Patterns|||
+SOLARINDS|Solar Industries|||
+RITES|RITES|||
+RAILTEL|RailTel|railtel corporation||
+JWL|Jupiter Wagons|||
+NHPC|NHPC||energy|
+SJVN|SJVN||energy|
+NTPCGREEN|NTPC Green Energy|ntpc green|energy|
+PREMIERENE|Premier Energies|||
+PETRONET|Petronet LNG|petronet|energy|
+IGL|Indraprastha Gas||energy|
+AMBER|Amber Enterprises|amber||
+KAYNES|Kaynes Technology|kaynes||
+CROMPTON|Crompton Greaves Consumer|crompton||
+WHIRLPOOL|Whirlpool of India|whirlpool||
+LGEINDIA|LG Electronics India|lg electronics||
+JKCEMENT|JK Cement||infra|
+DALBHARAT|Dalmia Bharat|dalmia cement|infra|
+RAMCOCEM|Ramco Cements|ramco|infra|
+JINDALSTEL|Jindal Steel|jindal steel and power,jspl|metal|
+NMDC|NMDC||metal|
+NATIONALUM|NALCO|national aluminium|metal|
+HINDZINC|Hindustan Zinc||metal|
+MARICO|Marico||fmcg|
+GODREJCP|Godrej Consumer||fmcg|
+COLPAL|Colgate-Palmolive|colgate|fmcg|
+GLENMARK|Glenmark Pharma|glenmark|pharma|
+TORNTPHARM|Torrent Pharma||pharma|
+BIOCON|Biocon||pharma|
+MEDANTA|Global Health|medanta||
+LEMONTREE|Lemon Tree Hotels|lemon tree||
+CHALET|Chalet Hotels|||
+ITCHOTELS|ITC Hotels|||
+RENUKA|Shree Renuka Sugars|renuka sugars||
+BAJAJHIND|Bajaj Hindusthan Sugar|||
+GNFC|GNFC|||
+FACT|FACT|||
+RCF|Rashtriya Chemicals|||
+NFL|National Fertilizers|||
+KPIL|Kalpataru Projects|kalpataru||
+KEC|KEC International|kec||
+THERMAX|Thermax|||
+CGPOWER|CG Power|||
+INDUSTOWER|Indus Towers|||
+HFCL|HFCL|||
+KPITTECH|KPIT Technologies|kpit|it|
+TATAELXSI|Tata Elxsi|elxsi|it|
+MTNL|MTNL|||
+CHENNPETRO|Chennai Petroleum||energy|
+MRPL|MRPL||energy|
 `;
 
 export const STOCKS: Stock[] = RAW.trim().split("\n").map((line) => {

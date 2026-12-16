@@ -47,17 +47,19 @@ export function vet(drafts: unknown, evidence: Evidence[], given: string, opts: 
   });
 }
 
-const MOVED = /\b(dips?|fall|fell|falls|drop|drops|slip|slips|slide|slides|sink|sinks|decline|declines|plunge|plunges|tumble|tumbles|crash|crashes|surge|surges|jump|jumps|rise|rises|rose|gain|gains|rally|rallies|soar|soars|climb|climbs|zoom|zooms|up|down|lower|higher|red|green)\b/i;
+const MOVED = /\b(dips?|fall|fell|falls|drop|drops|slip|slips|slide|slides|sink|sinks|decline|declines|plunge|plunges|tumble|tumbles|crash|crashes|surge|surges|jump|jumps|rise|rises|rose|gain|gains|rally|rallies|soar|soars|climb|climbs|zoom|zooms|up|down|lower|higher|red|green|(upper|lower) circuit)\b/i;
+// "To set up a plant" and "up to 4%" say nothing about which way a price went.
+const still = (t: string) => t.replace(/\b(set|sets|setting|ramp|ramps|scale|scales|step|steps|team|teams|tie|ties|pick|picks|take|takes|sign|signs|start|open|back)[- ]?ups?\b|\bup to\b/gi, "_");
 const CAUSE = /\b(as(?! of\b)|after|amid|following|due to|despite|on (?!(the )?(bourses|nse|bse|dalal|monday|tuesday|wednesday|thursday|friday|january|february|march|april|may|june|july|august|september|october|november|december|\d))|over (?!₹|rs\b|\d))\b/i;
 // Headlines that promise a reason without giving it, or only say that shares moved because shares moved.
 const TEASER = /\?|^why\b|\bwhat(['’]s| is) driving\b|\bkey (reasons|factors)\b|\breasons (why|behind)\b|\bhere(['’]?s| are| is)\b|\bcheck\b|\bexplained\b/i;
 const CIRCULAR = /\bas (the )?(sensex|nifty|indices|markets?)\b[^,;:]*\b(crash|fall|drop|slip|tumble|sink|slide|rise|gain|surge|jump|rally|hit|snap)(e?s)?\b|\blead gains\s*$|\b(as|after)\b(?=[^;:]*$)[^;:]*\b(gains fade|selling grips d-street|drag|early gains|morning gains|decline|selling pressure|(shares|stocks) (slide|fall|drop|gain|rise|decline|rally|trade|surge|jump))\s*$/i;
-const DOWN = /\b(fall|fell|falls|falling|drops?|dropped|slips?|slides?|sinks?|declines?|plunges?|tumbles?|crash(es)?|down|lower|loses?|red)\b/i;
-const UP = /\b(surges?|jumps?|rises?|rose|rising|gains?|rally|rallies|soars?|climbs?|zooms?|up|higher|green)\b/i;
+const DOWN = /\b(fall|fell|falls|falling|drops?|dropped|slips?|slides?|sinks?|declines?|plunges?|tumbles?|crash(es)?|down|lower(?! circuit)|lower circuit|loses?|red)\b/i;
+const UP = /\b(surges?|jumps?|rises?|rose|rising|gains?|rally|rallies|soars?|climbs?|zooms?|up|upper circuit|higher|green)\b/i;
 // "Nifty tumbles as IT stocks drag", "falls after hitting a low": what fell, not why.
 const WHAT_NOT_WHY = /\b(as|after)\b[^;|]*\b(drags?|leads?|weighs?)\b|\bas (the )?(nifty|sensex)\b[^;|]*\bslumps?\b|\bafter hitting\b|\bas\b[^;|]*\b(stocks|shares|banks) (bleed|crash|decline|slump|tumble)s?\b/i;
 /** A headline about this stock falling cannot explain a period in which it rose. */
-export const direction = (title: string): -1 | 0 | 1 => { const down = DOWN.test(title), up = UP.test(title); return down === up ? 0 : up ? 1 : -1; };
+export const direction = (title: string): -1 | 0 | 1 => { const t = still(title), down = DOWN.test(t), up = UP.test(t); return down === up ? 0 : up ? 1 : -1; };
 export function contradicts(e: Evidence, moved?: number): boolean {
   if (moved == null || e.kind !== "news" || !/^[NY]/.test(e.id)) return false;
   const way = direction(e.title);
@@ -133,5 +135,5 @@ export const asksAdvice = (q: string) => /\bshould (i|we)\b|\b(buy|sell|hold) or
 export const asksWhy = (q: string) => /\b(why|reason|kyu|kyun|kyon|what (happened|caused|made|moved))\b|क्यों|क्यूं/i.test(q);
 
 /** A headline about an event, not just about the share price going up or down. */
-export const isEvent = (title: string) => !MOVED.test(title) && !TEASER.test(title) && title.split(" ").length >= 5 && !/^compare\b|\b(market (size|share|report|outlook|crash)|forecasts?|cagr|analysts? meet\w*|investor meet\w*|among (major|top) (drags|gainers|losers)|share price|stock price|shares? (today|live)|52-week|technical|stocks to|q[1-4] results (today|date|preview)|live updates?|estimates?)\b/i.test(title);
+export const isEvent = (title: string) => !MOVED.test(still(title)) && !TEASER.test(title) && title.split(" ").length >= 5 && !/^compare\b|\b(market (size|share|report|outlook|crash)|forecasts?|cagr|analysts? meet\w*|investor meet\w*|among (major|top) (drags|gainers|losers)|share price|stock price|shares? (today|live)|52-week|technical|stocks to|q[1-4] results (today|date|preview)|live updates?|estimates?)\b/i.test(title);
 export const asksAhead = (q: string) => /\b(will|could|may|happen next|going to|hold|holding|worth|future|coming (days?|weeks?|months?)|next (week|month|year|few)|recover|long[- ]term|short[- ]term|outlook|prospects?|exit|book (my )?profit|average (up|down)|invest|buy|sell|aage|badhega|girega|rakhu|rakhna)\b|\bshould (i|we)\b|आगे|रख/i.test(q);

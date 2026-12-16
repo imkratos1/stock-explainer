@@ -5,8 +5,8 @@ import { filingsFor, upcoming } from "./filings.ts";
 import { INDUSTRIES, industriesOf } from "./industries.ts";
 import { average, moveOver, rsi } from "./moves.ts";
 import { about, news, newsQuery } from "./news.ts";
-import { STATE, alike, touching, type Event, type Radar } from "./radar.ts";
-import { load } from "./store.ts";
+import { worth } from "./latest.ts";
+import { alike, feed, touching, type Event } from "./feed.ts";
 import { day, istDay, rupees } from "./text.ts";
 import type { Bar, Evidence, Facts, Series } from "./types.ts";
 import { profile } from "./resolve.ts";
@@ -56,11 +56,11 @@ async function gather(symbol: string) {
   const s = await series(symbol);
   const info = await profile(symbol, s.name);
   const [hit, numbers, filed, radar] = await Promise.all([
-    orNull(search(symbol.replace(/\.(NS|BO)$/, ""))).then((h) => h?.find((x) => x.symbol === symbol)), keyNumbers(symbol, s.price), filingsFor(symbol), orNull(load<Radar>(STATE)),
+    orNull(search(symbol.replace(/\.(NS|BO)$/, ""))).then((h) => h?.find((x) => x.symbol === symbol)), keyNumbers(symbol, s.price), filingsFor(symbol), orNull(feed()),
   ]);
   const inds = industriesOf(symbol, hit?.industry, hit?.sector);
   const next = await upcoming(s.name, filed.list);
-  return { s, info, numbers, filed, inds, next, touched: touching(radar?.value.events ?? [], inds) };
+  return { s, info, numbers, filed, inds, next, touched: touching(radar?.events ?? [], inds) };
 }
 type Gathered = Awaited<ReturnType<typeof gather>>;
 function signsOf({ s, info, numbers: n, inds, next, touched }: Gathered): Signs {
@@ -73,7 +73,7 @@ function signsOf({ s, info, numbers: n, inds, next, touched }: Gathered): Signs 
     worst: year.length > 100 ? worstFall(year) : null, swing: daily.reduce((a, b) => a + b, 0) / Math.max(1, daily.length), turnover: year.slice(-20).reduce((a, b) => a + b.v * b.c, 0) / Math.max(1, Math.min(20, year.length)),
     below200: avg ? s.price < avg : null, rsi: rsi(s.bars), offHigh: (s.price / Math.max(...year.map((b) => b.h)) - 1) * 100,
     pe: n?.pe ?? null, loss: n?.profit == null ? null : n.loss, growth: n?.profitGrowth ?? null, debt: inds.some((k) => ["bank", "psubank", "nbfc", "goldloan", "insurance"].includes(k)) ? null : n?.debtEquity ?? null, roe: n?.roe ?? null, cap: n?.marketCap ?? null,
-    results: soon?.date ?? null, hurt: touched.filter((t) => t.hit.way === "down").map((t) => t.event.title), help: touched.filter((t) => t.hit.way === "up").map((t) => t.event.title),
+    results: soon?.date ?? null, hurt: touched.filter((t) => t.hit.way === "down").map((t) => t.event.kind), help: touched.filter((t) => t.hit.way === "up").map((t) => t.event.kind),
   };
 }
 export const signs = async (symbol: string) => signsOf(await gather(symbol));
@@ -83,7 +83,7 @@ function points(g: Gathered): { good: Point[]; bad: Point[] } {
   const x = signsOf(g), n = g.numbers, good: Point[] = [], bad: Point[] = [];
   const acc = n ? { name: `Accounts to ${day(n.yearEnd)}`, url: `https://finance.yahoo.com/quote/${encodeURIComponent(x.symbol)}/financials` } : undefined;
   const price = { name: "Price history", url: `https://finance.yahoo.com/quote/${encodeURIComponent(x.symbol)}/history` };
-  for (const { event: e, hit: h } of g.touched) (h.way === "up" ? good : bad).push({ text: `${e.title.replace(/\.$/, "")}. ${h.why}`, weight: WEIGHT[e.level], source: { name: e.sources[0].source, url: e.sources[0].url, date: e.sources[0].date } });
+  for (const { event: e, hit: h } of g.touched) (h.way === "up" ? good : bad).push({ text: `${e.kind}. ${h.why}`, weight: WEIGHT[e.level], source: { name: e.sources[0].source, url: e.sources[0].url, date: e.sources[0].date } });
   if (x.loss) bad.push({ text: "The company lost money last year.", weight: 2, source: acc });
   else if (x.growth != null && x.growth >= 10) good.push({ text: `Profit grew ${abs(x.growth, 0)}% last year.`, weight: 1.5, source: acc });
   else if (x.growth != null && x.growth <= -10) bad.push({ text: `Profit shrank ${abs(x.growth, 0)}% last year.`, weight: 1.5, source: acc });
@@ -157,10 +157,10 @@ export function holdingIn(q: string): { avg: number; qty: number | null } | null
 export type { Event };
 
 /** One line per stock for the My stocks screen. */
-export type Brief = { symbol: string; name: string; price: number; asOf: string; day: number | null; industries: string[]; lean: Lean; top: { text: string; way: "up" | "down" } | null; next: { date: string; what: string } | null };
+export type Brief = { symbol: string; name: string; price: number; asOf: string; day: number | null; industries: string[]; lean: Lean; week: number | null; /** The newest real news about the company, and big news about its industry. */ news: { title: string; source: string; url: string; date: string } | null; wider: { kind: string; way: "up" | "down"; why: string } | null; next: { date: string; what: string } | null };
 export async function brief(symbol: string): Promise<Brief> {
-  const g = await gather(symbol), { good, bad } = points(g), x = signsOf(g);
-  const best = [...good.map((p) => ({ ...p, way: "up" as const })), ...bad.map((p) => ({ ...p, way: "down" as const }))].sort((a, b) => b.weight - a.weight)[0];
+  const g = await gather(symbol), { good, bad } = points(g), x = signsOf(g), own_ = await orNull(news(newsQuery(g.info), { days: 10, limit: 8, keep: (n) => about(g.info)(n) && worth(n) }));
+  const first = own_?.[0], t = g.touched[0];
   const own = g.next.find((e) => !/Last day|Federal|RBI/.test(e.what));
-  return { symbol, name: x.name, price: x.price, asOf: x.asOf, day: moveOver(g.s, "day")?.pct ?? null, industries: g.inds, lean: lean(good, bad), top: best ? { text: best.text, way: best.way } : null, next: own ? { date: own.date, what: own.what } : null };
+  return { symbol, name: x.name, price: x.price, asOf: x.asOf, day: moveOver(g.s, "day")?.pct ?? null, industries: g.inds, lean: lean(good, bad), week: x.week, news: first ? { title: first.title, source: first.source, url: first.url, date: first.date } : null, wider: t ? { kind: t.event.kind, way: t.hit.way, why: t.hit.why } : null, next: own ? { date: own.date, what: own.what } : null };
 }

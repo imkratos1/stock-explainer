@@ -9,8 +9,7 @@ import { day, istDay, pct, rupees, stamp, upDown } from "./text.ts";
 import { DRIVERS, whatIf, type Side } from "./drivers.ts";
 import { INDUSTRIES } from "./industries.ts";
 import { holdingIn, outlook, trading, type Outlook } from "./outlook.ts";
-import { STATE, type Event, type Radar } from "./radar.ts";
-import { load as stored } from "./store.ts";
+import { feed, type Event } from "./feed.ts";
 import type { Evidence, Facts, Filing, Period, Reason, Scope, Series } from "./types.ts";
 import { fundamentals, quoteUrl, series, sparks } from "./yahoo.ts";
 
@@ -338,7 +337,7 @@ async function whyAnswer(q: string, symbol: string): Promise<Answer> {
   for (const e of w.around.slice(0, 2)) points.push({ text: `Also in the news: ${e.title}. No report says this moved the price.`, label: "LIKELY", sources: [e] });
   return { ...BLANK, points, ai: w.ai, checkedAt: w.checkedAt };
 }
-export type Answer = { note: string | null; points: Reason[]; ai: boolean; checkedAt: string; facts: Evidence[]; headlines: Evidence[]; outlook?: Outlook; holding?: { avg: number; qty: number | null } | null; rule?: { name: string; effects: (Side["effects"][number] & { name: string })[]; changes: string }; events?: Omit<Event, "told">[] };
+export type Answer = { note: string | null; points: Reason[]; ai: boolean; checkedAt: string; facts: Evidence[]; headlines: Evidence[]; outlook?: Outlook; holding?: { avg: number; qty: number | null } | null; rule?: { name: string; effects: (Side["effects"][number] & { name: string })[]; changes: string }; events?: Event[] };
 const BLANK: Answer = { note: null, points: [], ai: true, checkedAt: "", facts: [], headlines: [] };
 
 export async function answer(q: string, symbols: string[], sectors: string[], before: string): Promise<Answer> {
@@ -351,12 +350,12 @@ export async function answer(q: string, symbols: string[], sectors: string[], be
     return { ...BLANK, note: FUTURE_NOTE, checkedAt: o.checkedAt, ai: o.ai, outlook: o, holding: holdingIn(q) };
   }
   if (!symbols.length && (future || /\b(gains?|benefits?|loses?|hurt|affected|impact)\b/i.test(q) && !asksWhy(q) && !asksMeaning(q))) {
-    const all = (await orNull(stored<Radar>(STATE)))?.value.events ?? [];
+    const all = (await orNull(feed()))?.events ?? [];
     const keys = sectors.flatMap((k) => FROM_SECTOR[k] ?? []);
     // "Who gains from the EU trade deal?" wants that event, not the whole list.
     const named = Object.entries(DRIVERS).filter(([, d]) => d.about.test(q)).map(([k]) => k);
     const events = all.filter((e) => (named.length ? named.includes(e.key) : !keys.length || e.hits.some((h) => keys.includes(h.who)))).slice(0, 5);
-    if (events.length) return { ...BLANK, note: FUTURE_NOTE, checkedAt: now, events: events.map(({ told: _, ...e }) => e) };
+    if (events.length) return { ...BLANK, note: FUTURE_NOTE, checkedAt: now, events };
   }
   const advice = asksAdvice(q), wantsWhy = asksWhy(q) && !advice && !asksMeaning(q);
   if (wantsWhy && symbols.length === 1 && !sectors.length && !/[ऀ-ॿ]/.test(q) && !/\b(20\d\d|january|february|march|april|june|july|august|september|october|november|december)\b/i.test(q)) return whyAnswer(q, symbols[0]);
