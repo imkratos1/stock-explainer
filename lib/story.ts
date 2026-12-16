@@ -131,7 +131,9 @@ Rules:
 Reply with JSON only: {"items":[{"id":0,"text":"..."}]}`, (x): x is { items: { id: number; text: string }[] } => Array.isArray(x?.items));
   for (const it of got?.value.items ?? []) {
     const m = list.find((x) => x.i === Number(it?.id))?.m;
-    if (!m || typeof it.text !== "string" || it.text.length > 230 || it.text.length < 15) continue;
+    if (!m || typeof it.text !== "string" || it.text.length > 230 || !/^[A-Z]/.test(it.text.trim()) || it.text.trim().split(/\s+/).length < 6) continue;
+    // An amount of money can end up attached to the wrong thing (value lost read as a loss made), so those headlines stay as written.
+    if (/₹|\brs\b|\bcr(ore)?\b|\bbillion\b/i.test(it.text)) continue;
     const from = m.sources.map((s) => `${s.title} ${months(s.title)}`).join(" ");
     // It may not name months the headlines did not.
     if ((it.text.match(/\b(April to June|July to September|October to December|January to March)\b/gi) ?? []).some((q) => !from.toLowerCase().includes(q.toLowerCase()))) continue;

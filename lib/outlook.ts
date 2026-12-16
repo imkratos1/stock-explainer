@@ -160,7 +160,8 @@ export type { Event };
 export type Brief = { symbol: string; name: string; price: number; asOf: string; day: number | null; industries: string[]; lean: Lean; week: number | null; /** The newest real news about the company, and big news about its industry. */ news: { title: string; source: string; url: string; date: string } | null; wider: { kind: string; way: "up" | "down"; why: string } | null; next: { date: string; what: string } | null };
 export async function brief(symbol: string): Promise<Brief> {
   const g = await gather(symbol), { good, bad } = points(g), x = signsOf(g), own_ = await orNull(news(newsQuery(g.info), { days: 30, limit: 8, keep: (n) => about(g.info)(n) && worth(n) }));
-  const first = own_?.[0], t = g.touched[0];
+  // Prefer news that is mainly about this company, not one that only mentions it.
+  const first = own_?.find((n) => about(g.info)({ ...n, title: n.title.split(" ").slice(0, 5).join(" ") })) ?? own_?.[0], t = g.touched[0];
   const own = g.next.find((e) => !/Last day|Federal|RBI/.test(e.what));
   return { symbol, name: x.name, price: x.price, asOf: x.asOf, day: moveOver(g.s, "day")?.pct ?? null, industries: g.inds, lean: lean(good, bad), week: x.week, news: first ? { title: first.title, source: first.source, url: first.url, date: first.date } : null, wider: t ? { kind: t.event.kind, way: t.hit.way, why: t.hit.why } : null, next: own ? { date: own.date, what: own.what } : null };
 }

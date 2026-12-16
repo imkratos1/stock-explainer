@@ -7,6 +7,8 @@ import { DOES, GUIDE } from "../lib/companies.ts";
 import { PARTNERS } from "../lib/drivers.ts";
 import { INDUSTRIES } from "../lib/industries.ts";
 import { causes, keeps, legs, months, rateDates, results } from "../lib/story.ts";
+import { about } from "../lib/news.ts";
+import { findStock } from "../lib/stocks.ts";
 import { sectorsIn, stocksIn } from "../lib/resolve.ts";
 
 // Real headlines collected on the evening of 16 Dec 2026.
@@ -107,4 +109,10 @@ test("a rewrite that drops the reason is thrown away", () => {
   const h = "Reliance shares fall 4% after Russian oil purchases come under US sanctions";
   assert.ok(!keeps("Reliance Industries shares fell.", h, "Reliance Industries")); assert.ok(keeps("US sanctions hit its purchases of Russian oil.", h, "Reliance Industries"));
   assert.ok(!keeps("SBI profit climbs.", "SBI shares jump 7% as Q3 profit climbs on strong loan growth and margins", "State Bank of India"));
+});
+test("expected is not the same as done", () => {
+  assert.equal(stageOf("fed", ["Goldman Sachs brings forward Fed rate hike forecast to January", "Gold slips on Fed rate-hike bets", "Fed hikes rates"]), "talk");
+  assert.equal(stageOf("rbi", ["SBI raises deposit rates after RBI hike", "RBI hikes repo rate to 6%"]), "done");
+  assert.equal(readTitle("G20 Summit: PM Modi expresses solidarity With Xi Jinping after deadly earthquake in China"), null);
+  const koel = about(findStock("KIRLOSENG.NS")); assert.ok(!koel({ title: "Nostalgia draws Koel Mallick to TV debut" })); assert.ok(koel({ title: "KOEL wins new order" }));
 });

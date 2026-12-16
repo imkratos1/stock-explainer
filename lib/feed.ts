@@ -74,7 +74,7 @@ export function readTitle(title: string): Read | null {
     if (key === "tariff" || WRONG[key]?.test(title)) continue;
     if (["rupee", "rbi", "inflation", "tax", "capex", "calls", "ai", "green", "sugar", "storm", "rain"].includes(key) && /\b(us|fed|china|uk|canada|japan)('s)? (inflation|cpi|prices|rates?)\b/i.test(title) && !INDIA.test(title)) continue;
     const up = shows(title, key, "up"), down = shows(title, key, "down");
-    if ((key === "storm") && down) return INDIA.test(title) || /odisha|andhra|tamil|chennai|kerala|gujarat|bengal|mumbai|assam|himachal|uttarakhand/i.test(title) ? of(key, "down") : null;
+    if ((key === "storm") && down) return /\b(china|chinese|japan\w*|turkey|taiwan|mexico|chile|russia\w*|us|california|europe\w*|afghan\w*|myanmar)\b/i.test(title) ? null : INDIA.test(title) || /odisha|andhra|tamil|chennai|kerala|gujarat|bengal|mumbai|assam|himachal|uttarakhand/i.test(title) ? of(key, "down") : null;
     if (key === "rain" && down) return of(key, "down");
     // A forecast for next year is not what is happening to farmers now.
     if (key === "rain" && up && /\b(may|forecast|in 20\d\d|signals?)\b/i.test(title)) return null;
@@ -90,7 +90,9 @@ const TALK = /\b(may|might|could|plans? to|planning|possible|awaits?|propos\w*|c
 const NOT_FINAL = /\b(interim|not settled|framework|joint statement|to sign|set to sign|to be signed|agreed|in principle|yet to|awaits?|fine print|strike)\b/i;
 export function stageOf(key: string, titles: string[]): Stage {
   const share = (re: RegExp) => titles.filter((t) => re.test(t)).length / titles.length;
-  if (key === "heat" && share(TALK) + share(/\bwarns?\b/i) >= 0.5) return "talk";
+  if ((key === "heat" || key === "chips") && share(TALK) + share(/\bwarns?\b/i) >= 0.5) return "talk";
+  // A rate change is done only when most reports say it happened, not that it is expected.
+  if (key === "fed" || key === "rbi") return titles.filter((t) => /\b(hiked|hikes|raised|raises|increased|cuts?|lowered|(after|following) .{0,20}(hike|move|cut|increase))\b/i.test(t) && !/\b(may|might|could|bets?|hopes?|forecasts?|expect\w*|likely|fears?|odds|signals?|hints?|projects?|prospects?|will|risk|brings? forward|should|to (hike|raise|cut))\b/i.test(t)).length / titles.length >= 0.4 ? "done" : "talk";
   if (LIVE.has(key)) return "live";
   if (titles.filter((t) => /\b(takes?|comes?|came|enters?|entered|now|kicks?) (effect|in(to)?( force| effect)?)\b/i.test(t) && !/\b(to|may|will|would|could|before|when|until|expected)\b.{0,25}\b(effect|force)\b/i.test(t)).length / titles.length >= 0.2) return "done";
   if (key === "tariff" && titles.some((t) => DEAL.test(t))) return titles.some((t) => /\b(deal|pact|agreement|fta|cepa)\b/i.test(t)) && share(/\btalks?\b/i) < 0.5 ? (titles.some((t) => NOT_FINAL.test(t)) ? "agreed" : "done") : "talk";
@@ -114,7 +116,7 @@ export function toEvent({ read, items }: Group): Event {
   const outlets = each.length, stage = stageOf(read.key, items.map((n) => n.title));
   const article = each.find((n) => !PAYWALL.test(n.source) && !WEAK_SOURCE.test(n.source) && !OPINION.test(n.title)) ?? each.find((n) => !PAYWALL.test(n.source)) ?? each[0];
   return {
-    id: `${read.id}-${read.way}`, key: read.key, way: read.way, kind: read.side.name, title: clean(ranked[0].title), why: read.side.gist ?? "", stage,
+    id: `${read.id}-${read.way}`, key: read.key, way: read.way, kind: stage === "talk" ? read.side.name.replace("are going up", "may go up").replace("are coming down", "may come down") : read.side.name, title: clean(ranked[0].title), why: read.side.gist ?? "", stage,
     level: outlets >= 5 ? "high" : outlets >= 3 ? "medium" : "low",
     hits: read.side.effects.map((h) => ({ ...h, name: INDUSTRIES[h.who].name, strength: h.strong && stage !== "talk" ? "strong" : "mild", moved: null })),
     changes: read.side.changes, sources: each.slice(0, 12).map(({ title, source, url, date }) => ({ title: clean(title), source, url, date })), article: article.url, outlets, first: dates[0], latest: dates.at(-1)!,
@@ -152,6 +154,9 @@ export function companyNews(list: News[], filings: Filing[] = []): CompanyNews[]
   for (const n of list) {
     const named = stocksIn(n.title).filter((s) => about(s)(n));
     if (!named.length || named.length > 2 || WEAK_SOURCE.test(n.source)) continue;
+    // "Deal protects exports: Axis Bank" is that bank's opinion, not its news.
+    const tail = n.title.match(/:\s*([^:]{3,40})$/)?.[1];
+    if (tail && stocksIn(tail).some((s) => s === named[0]) && !about(named[0])({ ...n, title: n.title.slice(0, -tail.length) })) continue;
     if (!(isEvent(n.title) || givesReason(n.title)) || /\b(q[1-4] results (today|date)|target|picks?|focus|brokerages?|record date reminder|intraday|open interest)\b|^(sensex|nifty|stocks? (radar|to)|taking stock)/i.test(n.title) || /\?$/.test(n.title)) continue;
     out.push({ symbol: named[0].symbol, name: named[0].name, title: clean(n.title), source: n.source, url: n.url, date: n.date });
   }
@@ -233,7 +238,8 @@ async function build(now: number): Promise<Feed> {
 }
 
 export async function assemble(list: News[], filings: Filing[], now: number, prices: (symbols: string[]) => Promise<Map<string, Spark>>): Promise<Feed> {
-  let events = group(list).map(toEvent).filter((e) => e.outlets >= 2 || (e.stage === "done" && TRUSTED.test(e.sources[0].source) && !OPINION.test(e.title)));
+  let events = group(list).map(toEvent).filter((e) => e.outlets >= 2 || (e.stage === "done" && TRUSTED.test(e.sources[0].source) && !OPINION.test(e.title)))
+    .filter((e) => !(LIVE.has(e.key) && e.stage === "talk") && !(BROAD.has(e.key) && e.outlets < 4));
   const company = companyNews(list, filings);
   const stocks = [...new Set([...events.flatMap((e) => e.hits.flatMap((h) => INDUSTRIES[h.who].stocks.map((s) => `${s}.NS`))), ...company.map((c) => c.symbol)])];
   const got = await prices([...new Set(["^NSEI", "^BSESN", "BZ=F", "INR=X", "GC=F", ...events.flatMap((e) => e.hits.flatMap((h) => tracked(h.who))), ...stocks])]);

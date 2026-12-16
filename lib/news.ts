@@ -88,6 +88,8 @@ function tidy(list: News[], limit: number): News[] {
 const SHARED = new Set("kirloskar oberoi kalyan inox aarti avanti chambal dalmia paradeep triveni welspun mazagon gokaldas balrampur titagarh waaree tata adani birla bajaj jsw godrej mahindra murugappa".split(" "));
 // "HDFC Life" is not HDFC Bank, and "Reliance Power" is not Reliance Industries.
 const OTHER = /^(life|amc|ergo|securities|mutual|mf|asset|pru\w*|lombard|power|infra\w*|capital|home|communications?|general|brothers|pneumatic|ferrous|electric|finance|financial|logistics|holidays|lifespace\w*|insurance|cards?|chemicals?|elxsi|technologies|consumer|steel|motors|green|ports|total|energy|wilmar|enterprises|industries|investments?|housing|retail|jio|naval|foundation|trust|hospitals?|neo|research|tyres|cement|jewellers|realty|river)$/;
+// KOEL is Kirloskar Oil Engines; Koel is a river and a film star. Only the capitals count.
+const CAPS = new Set(["koel"]);
 /** How headlines refer to this company. */
 export function handles(stock: Pick<Stock, "symbol" | "name" | "aliases">): string[] {
   const ticker = stock.symbol.replace(/\.(NS|BO)$/, "");
@@ -97,6 +99,7 @@ export function handles(stock: Pick<Stock, "symbol" | "name" | "aliases">): stri
 export function about(stock: Pick<Stock, "symbol" | "name" | "aliases">) {
   const hs = handles(stock);
   return (n: News) => { const t = ` ${norm(n.title).replace(/\bself reliance\b/g, "")} `; return hs.some((h) => {
+    if (CAPS.has(h) && !new RegExp(`\\b${h.toUpperCase()}\\b`).test(n.title)) return false;
     for (let at = t.indexOf(` ${h} `); at >= 0; at = t.indexOf(` ${h} `, at + 1)) {
       const next = t.slice(at + h.length + 2).split(" ")[0];
       if (next !== "peer" && (!OTHER.test(next) || hs.some((x) => x.startsWith(`${h} ${next}`)))) return true;
@@ -108,6 +111,6 @@ export function newsQuery(stock: Pick<Stock, "symbol" | "name" | "aliases">): st
   const name = stock.name.replace(/\b(Limited|Ltd\.?)/gi, "").trim();
   const ticker = stock.symbol.replace(/\.(NS|BO)$/, "");
   // Short names such as SBI and L&T are what headlines actually use.
-  const names = [name, ...(ticker !== name.toUpperCase() ? [ticker] : []), ...stock.aliases.filter((x) => x.length > 2 && !SHARED.has(x)).slice(0, 2)];
+  const names = [name, ...(ticker !== name.toUpperCase() ? [ticker] : []), ...stock.aliases.filter((x) => x.length > 2 && !SHARED.has(x) && !CAPS.has(x)).slice(0, 2)];
   return `(${[...new Set(names)].map((x) => `"${x}"`).join(" OR ")}) (share OR shares OR stock OR results)`;
 }
