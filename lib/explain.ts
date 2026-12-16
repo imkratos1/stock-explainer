@@ -157,7 +157,7 @@ Reply with JSON only: {"reasons":[{"period":"day|week|month|year","text":"...","
 
   return {
     reasons, none: (["day", "week", "month", "year"] as Period[]).filter((p) => !reasons.some((r) => r.period === p)),
-    trading: trading(stock), around: evidence.filter((e) => e.id[0] === "N" && Date.parse(e.date) >= priceTime - 5 * DAY && isEvent(e.title) && !reasons.some((r) => r.sources.some((s) => s.url === e.url))).slice(0, 3),
+    trading: trading(stock), around: evidence.filter((e) => e.id[0] === "N" && Date.parse(e.date) >= priceTime - 8 * DAY && isEvent(e.title) && !reasons.some((r) => r.sources.some((s) => s.url === e.url))).slice(0, 3),
     ai: !!answer, filingsOk: filed.ok, newsOk: own != null, filings: filed.list.slice(0, 12),
     next: await upcoming(stock.name, filed.list), checkedAt: new Date().toISOString(),
   };

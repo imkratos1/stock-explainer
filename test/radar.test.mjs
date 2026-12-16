@@ -7,6 +7,7 @@ import { holdingIn, lean, trading, worstFall } from "../lib/outlook.ts";
 import { check } from "../lib/checklist.ts";
 import { compose, okEndpoint } from "../lib/alerts.ts";
 import { asksAhead, isEvent } from "../lib/check.ts";
+import { about, newsQuery } from "../lib/news.ts";
 import { findStock } from "../lib/stocks.ts";
 
 const D = 86400000, H = 3600000, T = Date.parse("2026-12-16T11:00:00Z");
@@ -115,4 +116,15 @@ test("alerts: the right phone, once, and not at night", () => {
   assert.equal(compose(phone, radar, prices, Date.parse("2026-12-16T20:00:00Z")).length, 0, "1:30 am");
   assert.equal(compose({ ...phone, stocks: [] }, radar, prices, T).length, 1, "a medium event about nobody's stock stays quiet");
   assert.ok(okEndpoint("https://fcm.googleapis.com/fcm/send/abc")); assert.ok(!okEndpoint("https://evil.example/fcm.googleapis.com/")); assert.ok(!okEndpoint("http://localhost/"));
+});
+
+test("news about a sister company is not this company's news", () => {
+  const is = (sym, title) => about(findStock(sym))({ title, source: "P", url: "u", date: "" });
+  assert.ok(!is("KIRLOSENG.NS", "Kirloskar Brothers Secures Rs. 3.66 bn Dangote Refinery Orders"));
+  assert.ok(!is("KIRLOSENG.NS", "Kirloskar Pneumatic wins order"));
+  assert.ok(is("KIRLOSENG.NS", "Kirloskar Oil Engines wins 192 MW order")); assert.ok(is("KIRLOSENG.NS", "KOEL to build new plant"));
+  assert.ok(!is("HDFCBANK.NS", "HDFC Life premium grows")); assert.ok(is("HDFCBANK.NS", "HDFC Bank names new director")); assert.ok(is("HDFCBANK.NS", "HDFC Life and HDFC Bank sign pact"));
+  assert.ok(!is("RELIANCE.NS", "Reliance Power gets relief")); assert.ok(is("RELIANCE.NS", "Reliance Industries to pay ₹16,371 crore")); assert.ok(is("RELIANCE.NS", "Reliance agrees gas dispute settlement"));
+  assert.ok(!is("M&M.NS", "Mahindra Finance loans grow")); assert.ok(is("SBIN.NS", "SBI raises deposit rates")); assert.ok(!is("SBIN.NS", "SBI Life profit up"));
+  assert.ok(!/"kirloskar"/.test(newsQuery(findStock("KIRLOSENG.NS"))));
 });

@@ -37,7 +37,7 @@ async function headlines(): Promise<News[]> {
   for (let i = 0; i < 6; i++) for (const g of got) if (g.status === "fulfilled" && g.value[i] && !out.some((o) => alike(o.title, g.value[i].title))) out.push(g.value[i]);
   return out;
 }
-function alike(a: string, b: string): boolean {
+export function alike(a: string, b: string): boolean {
   const x = new Set(norm(a).split(" ").filter((w) => w.length > 3)), y = norm(b).split(" ").filter((w) => w.length > 3);
   return y.length > 0 && y.filter((w) => x.has(w)).length / Math.min(x.size || 1, y.length) > 0.7;
 }

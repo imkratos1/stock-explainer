@@ -5,7 +5,7 @@ import { filingsFor, upcoming } from "./filings.ts";
 import { INDUSTRIES, industriesOf } from "./industries.ts";
 import { average, moveOver, rsi } from "./moves.ts";
 import { about, news, newsQuery } from "./news.ts";
-import { touching, type Event, type Radar } from "./radar.ts";
+import { alike, touching, type Event, type Radar } from "./radar.ts";
 import { load } from "./store.ts";
 import { day, istDay, rupees } from "./text.ts";
 import type { Bar, Evidence, Facts, Series } from "./types.ts";
@@ -106,7 +106,7 @@ async function comingNews(g: Gathered): Promise<{ good: Point[]; bad: Point[]; a
   const [own] = await Promise.all([
     orNull(news(newsQuery(g.info), { days: 30, limit: 16, keep: (n) => about(g.info)(n) && isEvent(n.title) })),
   ]);
-  const list: Evidence[] = (own ?? []).map((n, i) => ({ id: `N${i + 1}`, kind: "news", ...n }));
+  const list: Evidence[] = (own ?? []).filter((n, i, a) => a.findIndex((x) => alike(x.title, n.title)) === i).map((n, i) => ({ id: `N${i + 1}`, kind: "news", ...n }));
   if (!list.length) return { good: [], bad: [], ai: true };
   const got = await askJson<{ items: any[] }>(
     `Pick headlines that could affect ${g.info.name}${ind ? ` (${ind})` : ""} in the coming weeks or months: orders, results, government or RBI decisions, trade, costs, legal trouble, management.
